@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod config;
 mod logger;
 mod lyrics;
@@ -27,6 +28,7 @@ pub struct AppState {
     pub tray_click_through_item: Mutex<Option<CheckMenuItem<Wry>>>,
     pub tray_lyrics_item: Mutex<Option<CheckMenuItem<Wry>>>,
     pub tray_always_on_top_item: Mutex<Option<CheckMenuItem<Wry>>>,
+    pub tray_autostart_item: Mutex<Option<CheckMenuItem<Wry>>>,
     pub selected_monitor_name: Mutex<Option<String>>,
     pub monitor_items: Mutex<Vec<MonitorChoice>>,
     pub lyric_cache: LyricCache,
@@ -45,6 +47,7 @@ impl AppState {
             tray_click_through_item: Mutex::new(None),
             tray_lyrics_item: Mutex::new(None),
             tray_always_on_top_item: Mutex::new(None),
+            tray_autostart_item: Mutex::new(None),
             selected_monitor_name: Mutex::new(None),
             monitor_items: Mutex::new(Vec::new()),
             lyric_cache: Mutex::new(HashMap::new()),
@@ -106,11 +109,6 @@ fn set_always_on_top(app: AppHandle, state: State<'_, AppState>, enabled: bool) 
 }
 
 #[tauri::command]
-fn cycle_monitor(app: AppHandle, state: State<'_, AppState>) -> Option<String> {
-    window::cycle_monitor_internal(&app, &state)
-}
-
-#[tauri::command]
 async fn refetch_lyrics(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -122,6 +120,7 @@ async fn refetch_lyrics(
         return Ok(None);
     }
 
+    let gen = state.fetch_generation.fetch_add(1, Ordering::SeqCst) + 1;
     let payload = lyrics::fetch_or_load_lyrics(
         &state.http_client,
         &state.lyric_cache,
@@ -133,9 +132,12 @@ async fn refetch_lyrics(
     )
     .await;
 
+    if state.fetch_generation.load(Ordering::SeqCst) != gen {
+        return Ok(None);
+    }
     if let Ok(mut guard) = state.latest_lyrics.lock() {
         *guard = Some(payload.clone());
-    };
+    }
     let _ = app.emit("lyrics-updated", &payload);
     Ok(Some(payload))
 }
@@ -151,7 +153,6 @@ fn main() {
             get_initial_state,
             set_click_through,
             set_always_on_top,
-            cycle_monitor,
             refetch_lyrics,
             frontend_log
         ])
@@ -159,14 +160,16 @@ fn main() {
             let main_window = app
                 .get_webview_window("main")
                 .expect("main window must exist");
-            let initial_monitor_name =
-                window::configure_overlay_window(&main_window, initial_always_on_top);
             let monitors = main_window.available_monitors().unwrap_or_default();
-            let primary_name = main_window
-                .primary_monitor()
-                .ok()
-                .flatten()
-                .and_then(|m| m.name().cloned());
+            let primary = main_window.primary_monitor().ok().flatten();
+            let primary_name = primary.as_ref().and_then(|m| m.name().cloned());
+            let initial_monitor_name = window::configure_overlay_window(
+                &main_window,
+                &monitors,
+                primary.as_ref(),
+                cfg.selected_monitor.as_deref(),
+                initial_always_on_top,
+            );
 
             tray::build_tray(
                 app,

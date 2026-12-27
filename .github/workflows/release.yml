@@ -77,8 +77,8 @@ jobs:
         run: cargo test
 
       - name: Build release binary
-        working-directory: src-tauri
-        run: cargo build --release
+        shell: pwsh
+        run: ./scripts/build-release.ps1
 
       - name: Package binary and checksum
         shell: pwsh

@@ -4,12 +4,13 @@ Minimalist, transparent, click-through Windows desktop MV lyric overlay built wi
 
 ## Features
 
-- **Pure Transparent Desktop Overlay**: Borderless, shadowless, taskbar-hidden overlay with default mouse click-through (`WS_EX_TRANSPARENT`). Smart Z-order keeps transparent overlays on top while automatically dropping pinned-wallpaper mode to the bottom (`always_on_bottom`) so it never blocks other apps.
+- **Pure Transparent Desktop Overlay**: Borderless, shadowless, taskbar-hidden overlay with default mouse click-through (`WS_EX_TRANSPARENT` + `WS_EX_NOACTIVATE` so clicking while gaming in borderless-windowed mode never steals focus). Smart Z-order keeps transparent overlays on top while automatically dropping pinned-wallpaper mode to the bottom (`always_on_bottom`) so it never blocks other apps.
 - **System Tray Control**:
   - Toggle click-through / debug mode
   - Show / hide lyrics (auto-restores window flags when re-enabled)
   - Toggle always-on-top / pin-to-bottom (persisted in `config.json`)
-  - Multi-monitor switching (`1-click cycle` + checkable monitor submenu, persisted across restarts)
+  - Toggle launch at Windows startup (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, no UAC required)
+  - Multi-monitor switching via the checkable **Display** submenu (persisted across restarts)
   - Quit
 - **Windows SMTC + Word-by-Word YRC Sync**:
   - Listens to `GlobalSystemMediaTransportControlsSessionManager` (prioritizing `cloudmusic.exe`, with fallback to other active players).
@@ -61,9 +62,13 @@ Open `http://127.0.0.1:4173` (supports `--port=XXXX` or `PORT` env var).
 ### 3. Test & Build
 
 ```powershell
+# Standard build
 cd src-tauri
 cargo test
 cargo build --release
+
+# Or clean-path build for sharing (remaps local Cargo/Rust/repo paths out of the binary)
+.\scripts\build-release.ps1
 ```
 
 The standalone binary will be created at:
@@ -104,12 +109,14 @@ KazeUta/
 │           ├── sumi.js      # Floating washi silk & gold-leaf threads
 │           └── viewfinder.js# 35mm crop brackets, split-image reticle & frame counter
 ├── scripts/
+│   ├── build-release.ps1    # Clean-path release build (--remap-path-prefix)
 │   ├── fetch-fonts.ps1
 │   └── preview.mjs          # Zero-dependency local web preview server
 └── src-tauri/
     ├── build.rs             # Recursive rerun-if-changed watcher for icons & frontend
     └── src/
         ├── main.rs          # App state, IPC commands & startup wiring
+        ├── autostart.rs     # HKCU Run registry toggle for launch on startup
         ├── config.rs        # Monitor & z-order config persistence (BOM-safe)
         ├── logger.rs        # Lightweight diagnostic log writer
         ├── window.rs        # Multi-monitor positioning & overlay flags

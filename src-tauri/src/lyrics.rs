@@ -444,15 +444,15 @@ pub fn parse_yrc(raw: &str) -> Vec<LyricLine> {
         for wcap in word_re.captures_iter(body) {
             let w_start: i64 = wcap[1].parse().unwrap_or(start_ms);
             let w_dur: i64 = wcap[2].parse().unwrap_or(0);
-            let w_text = wcap[3].to_string();
+            let w_text = &wcap[3];
             if w_text.is_empty() {
                 continue;
             }
-            full_text.push_str(&w_text);
+            full_text.push_str(w_text);
             words.push(LyricWord {
                 start_ms: w_start,
                 duration_ms: w_dur,
-                text: w_text,
+                text: w_text.to_string(),
             });
         }
 
@@ -494,22 +494,23 @@ pub fn parse_lrc(raw: &str) -> Vec<LyricLine> {
 
         let mut timestamps = Vec::new();
         let mut last_end = 0usize;
-        for mat in tag_re.find_iter(trimmed) {
+        for caps in tag_re.captures_iter(trimmed) {
+            let Some(mat) = caps.get(0) else {
+                break;
+            };
             if mat.start() != last_end {
                 break;
             }
             last_end = mat.end();
-            if let Some(caps) = tag_re.captures(mat.as_str()) {
-                let mins: i64 = caps[1].parse().unwrap_or(0);
-                let secs: i64 = caps[2].parse().unwrap_or(0);
-                let frac_ms: i64 = match caps.get(3).map(|m| m.as_str()) {
-                    Some(f) if f.len() == 1 => f.parse::<i64>().unwrap_or(0) * 100,
-                    Some(f) if f.len() == 2 => f.parse::<i64>().unwrap_or(0) * 10,
-                    Some(f) if f.len() >= 3 => f[..3].parse::<i64>().unwrap_or(0),
-                    _ => 0,
-                };
-                timestamps.push(mins * 60_000 + secs * 1_000 + frac_ms);
-            }
+            let mins: i64 = caps[1].parse().unwrap_or(0);
+            let secs: i64 = caps[2].parse().unwrap_or(0);
+            let frac_ms: i64 = match caps.get(3).map(|m| m.as_str()) {
+                Some(f) if f.len() == 1 => f.parse::<i64>().unwrap_or(0) * 100,
+                Some(f) if f.len() == 2 => f.parse::<i64>().unwrap_or(0) * 10,
+                Some(f) if f.len() >= 3 => f[..3].parse::<i64>().unwrap_or(0),
+                _ => 0,
+            };
+            timestamps.push(mins * 60_000 + secs * 1_000 + frac_ms);
         }
 
         if timestamps.is_empty() {
@@ -529,12 +530,11 @@ pub fn parse_lrc(raw: &str) -> Vec<LyricLine> {
     entries.sort_by_key(|(ts, _)| *ts);
 
     let mut lines = Vec::with_capacity(entries.len());
-    for i in 0..entries.len() {
-        let (start_ms, text) = entries[i].clone();
-        let end_ms = if i + 1 < entries.len() && entries[i + 1].0 > start_ms {
-            entries[i + 1].0
-        } else {
-            start_ms + 5_000
+    let mut iter = entries.into_iter().peekable();
+    while let Some((start_ms, text)) = iter.next() {
+        let end_ms = match iter.peek() {
+            Some((next_ms, _)) if *next_ms > start_ms => *next_ms,
+            _ => start_ms + 5_000,
         };
         lines.push(LyricLine {
             start_ms,

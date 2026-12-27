@@ -5,11 +5,11 @@ use tauri::{
     App, Manager, Monitor,
 };
 
+use crate::autostart;
 use crate::logger::log_line;
 use crate::window::{
     apply_always_on_top, apply_click_through, apply_lyrics_visible, click_through_menu_label,
-    cycle_monitor_internal, format_monitor_label, monitor_key, switch_to_monitor_by_index,
-    MonitorChoice,
+    format_monitor_label, monitor_key, switch_to_monitor_by_index, MonitorChoice,
 };
 use crate::AppState;
 
@@ -44,6 +44,14 @@ pub fn build_tray(
         initial_always_on_top,
         None::<&str>,
     )?;
+    let autostart_item = CheckMenuItem::with_id(
+        app,
+        "toggle_autostart",
+        "开机自启动",
+        true,
+        autostart::is_enabled(),
+        None::<&str>,
+    )?;
     let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
 
     let mut monitor_choices: Vec<MonitorChoice> = Vec::new();
@@ -68,18 +76,12 @@ pub fn build_tray(
     }
     let monitor_submenu = submenu_builder.build()?;
 
-    let mut menu_builder = MenuBuilder::new(app)
+    let tray_menu = MenuBuilder::new(app)
         .item(&click_through_item)
         .item(&lyrics_item)
-        .item(&always_on_top_item);
-
-    if monitors.len() > 1 {
-        let next_mon_item =
-            MenuItem::with_id(app, "next_monitor", "一键切换主/副屏", true, None::<&str>)?;
-        menu_builder = menu_builder.separator().item(&next_mon_item);
-    }
-
-    let tray_menu = menu_builder
+        .item(&always_on_top_item)
+        .item(&autostart_item)
+        .separator()
         .item(&monitor_submenu)
         .separator()
         .item(&quit_item)
@@ -89,16 +91,19 @@ pub fn build_tray(
         let state = app.state::<AppState>();
         if let Ok(mut g) = state.tray_click_through_item.lock() {
             *g = Some(click_through_item);
-        };
+        }
         if let Ok(mut g) = state.tray_lyrics_item.lock() {
             *g = Some(lyrics_item);
-        };
+        }
         if let Ok(mut g) = state.tray_always_on_top_item.lock() {
             *g = Some(always_on_top_item);
-        };
+        }
+        if let Ok(mut g) = state.tray_autostart_item.lock() {
+            *g = Some(autostart_item);
+        }
         if let Ok(mut g) = state.selected_monitor_name.lock() {
             *g = initial_monitor_name;
-        };
+        }
         if let Ok(mut g) = state.monitor_items.lock() {
             *g = monitor_choices;
         };
@@ -126,8 +131,18 @@ pub fn build_tray(
                     let next = !state.always_on_top.load(Ordering::SeqCst);
                     apply_always_on_top(app_handle, &state, next);
                 }
-                "next_monitor" => {
-                    let _ = cycle_monitor_internal(app_handle, &state);
+                "toggle_autostart" => {
+                    let next = !autostart::is_enabled();
+                    match autostart::set_enabled(next) {
+                        Ok(()) => log_line(&format!("autostart: enabled={next}")),
+                        Err(err) => log_line(&format!("autostart: toggle failed -> {err}")),
+                    }
+                    let actual = autostart::is_enabled();
+                    if let Ok(guard) = state.tray_autostart_item.lock() {
+                        if let Some(item) = guard.as_ref() {
+                            let _ = item.set_checked(actual);
+                        }
+                    }
                 }
                 "quit" => {
                     log_line("tray: quit clicked, exiting");

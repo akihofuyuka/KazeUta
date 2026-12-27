@@ -56,7 +56,6 @@ export class DebugDock {
       fontDownBtn: $("fontDownBtn"),
       fontUpBtn: $("fontUpBtn"),
       refetchBtn: $("refetchBtn"),
-      cycleMonitorBtn: $("cycleMonitorBtn"),
       customLyricBtn: $("customLyricBtn"),
       hideUiBtn: $("hideUiBtn"),
       restoreUiBtn: $("restoreUiBtn"),
@@ -151,7 +150,6 @@ export class DebugDock {
     });
     this.el.seekRange.addEventListener("change", () => {
       this.isDraggingSeek = false;
-    this.flashTimer = null;
       this.onSeek(Number(this.el.seekRange.value) * 1000);
     });
 
@@ -256,18 +254,9 @@ export class DebugDock {
       try {
         const res = await this.invoke("refetch_lyrics");
         if (res) h.onLyricsRefetched(res);
+        else h.onRefreshStatus();
       } catch {
         this.flashStatus("歌词获取失败", h.onRefreshStatus);
-      }
-    });
-
-    this.el.cycleMonitorBtn.addEventListener("click", async () => {
-      if (!this.invoke) return;
-      try {
-        const label = await this.invoke("cycle_monitor");
-        if (label) this.flashStatus(`已切至 ${label}`, h.onRefreshStatus);
-      } catch {
-        this.flashStatus("切屏失败", h.onRefreshStatus);
       }
     });
 

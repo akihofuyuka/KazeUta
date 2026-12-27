@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering;
 use tauri::{menu::CheckMenuItem, AppHandle, Emitter, Manager, Monitor, Position, Size, WebviewWindow, Wry};
 
-use crate::config::{load_config, save_config, AppConfig};
+use crate::config::{save_config, AppConfig};
 use crate::logger::log_line;
 use crate::{AppState, AppStateEvent};
 
@@ -45,6 +45,37 @@ fn persist_state(state: &AppState) {
     });
 }
 
+fn apply_no_activate(window: &WebviewWindow, no_activate: bool) {
+    #[cfg(target_os = "windows")]
+    if let Ok(raw_hwnd) = window.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_NOACTIVATE,
+        };
+        let hwnd = HWND(raw_hwnd.0);
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let flag = WS_EX_NOACTIVATE.0 as isize;
+            let next = if no_activate { ex | flag } else { ex & !flag };
+            if next != ex {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (window, no_activate);
+}
+
 fn apply_overlay_flags(
     window: &WebviewWindow,
     click_through: bool,
@@ -60,6 +91,7 @@ fn apply_overlay_flags(
         let _ = window.set_always_on_top(false);
         let _ = window.set_always_on_bottom(true);
     }
+    apply_no_activate(window, click_through);
     window.set_ignore_cursor_events(click_through)
 }
 
@@ -89,11 +121,14 @@ pub fn move_window_to_monitor(
     ));
 }
 
-pub fn configure_overlay_window(window: &WebviewWindow, always_on_top: bool) -> Option<String> {
-    let cfg = load_config();
-    let monitors = window.available_monitors().unwrap_or_default();
-    let primary = window.primary_monitor().ok().flatten();
-    let primary_name = primary.as_ref().and_then(|m| m.name().cloned());
+pub fn configure_overlay_window(
+    window: &WebviewWindow,
+    monitors: &[Monitor],
+    primary: Option<&Monitor>,
+    saved_monitor: Option<&str>,
+    always_on_top: bool,
+) -> Option<String> {
+    let primary_name = primary.and_then(|m| m.name().cloned());
 
     for (i, m) in monitors.iter().enumerate() {
         let wa = m.work_area();
@@ -108,7 +143,7 @@ pub fn configure_overlay_window(window: &WebviewWindow, always_on_top: bool) -> 
         ));
     }
 
-    if let Some(saved) = cfg.selected_monitor.as_deref() {
+    if let Some(saved) = saved_monitor {
         if let Some((idx, mon)) = monitors
             .iter()
             .enumerate()
@@ -121,7 +156,7 @@ pub fn configure_overlay_window(window: &WebviewWindow, always_on_top: bool) -> 
         }
     }
 
-    if let Some(mon) = primary.as_ref().or_else(|| monitors.first()) {
+    if let Some(mon) = primary.or_else(|| monitors.first()) {
         let key = monitor_key(mon, 0);
         move_window_to_monitor(window, mon, true, always_on_top);
         return Some(key);
@@ -144,7 +179,7 @@ pub fn apply_always_on_top(app: &AppHandle, state: &AppState, enabled: bool) {
         if let Some(item) = guard.as_ref() {
             let _ = item.set_checked(enabled);
         }
-    };
+    }
 
     persist_state(state);
     log_line(&format!("window: always_on_top={enabled}"));
@@ -176,7 +211,7 @@ pub fn apply_click_through(app: &AppHandle, state: &AppState, enabled: bool) {
             let _ = item.set_checked(enabled);
             let _ = item.set_text(click_through_menu_label(enabled));
         }
-    };
+    }
 
     let _ = app.emit(
         "app-state-changed",
@@ -206,7 +241,7 @@ pub fn apply_lyrics_visible(app: &AppHandle, state: &AppState, visible: bool) {
         if let Some(item) = guard.as_ref() {
             let _ = item.set_checked(visible);
         }
-    };
+    }
 
     log_line(&format!("window: lyrics_visible={visible}"));
     let _ = app.emit(
@@ -223,7 +258,7 @@ fn sync_monitor_menu_checks(state: &AppState, active_name: &str) {
         for choice in guard.iter() {
             let _ = choice.item.set_checked(choice.name == active_name);
         }
-    };
+    }
 }
 
 pub fn switch_to_monitor_by_index(
@@ -248,36 +283,10 @@ pub fn switch_to_monitor_by_index(
 
     if let Ok(mut g) = state.selected_monitor_name.lock() {
         *g = Some(key.clone());
-    };
+    }
     sync_monitor_menu_checks(state, &key);
     persist_state(state);
 
     log_line(&format!("monitor: switched to '{label}'"));
     Some(label)
-}
-
-pub fn cycle_monitor_internal(app: &AppHandle, state: &AppState) -> Option<String> {
-    let window = app.get_webview_window("main")?;
-    let monitors = window.available_monitors().ok()?;
-    if monitors.is_empty() {
-        return None;
-    }
-    if monitors.len() == 1 {
-        return switch_to_monitor_by_index(app, state, 0);
-    }
-    let current_name = state
-        .selected_monitor_name
-        .lock()
-        .ok()
-        .and_then(|g| g.clone());
-    let current_idx = current_name
-        .as_deref()
-        .and_then(|cur| {
-            monitors
-                .iter()
-                .enumerate()
-                .position(|(i, m)| monitor_key(m, i) == cur)
-        })
-        .unwrap_or(0);
-    switch_to_monitor_by_index(app, state, (current_idx + 1) % monitors.len())
 }
