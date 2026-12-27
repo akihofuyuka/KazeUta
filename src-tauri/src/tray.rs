@@ -7,8 +7,9 @@ use tauri::{
 
 use crate::logger::log_line;
 use crate::window::{
-    apply_click_through, apply_lyrics_visible, click_through_menu_label, cycle_monitor_internal,
-    format_monitor_label, monitor_key, switch_to_monitor_by_index, MonitorChoice,
+    apply_always_on_top, apply_click_through, apply_lyrics_visible, click_through_menu_label,
+    cycle_monitor_internal, format_monitor_label, monitor_key, switch_to_monitor_by_index,
+    MonitorChoice,
 };
 use crate::AppState;
 
@@ -17,6 +18,7 @@ pub fn build_tray(
     monitors: &[Monitor],
     primary_name: Option<&str>,
     initial_monitor_name: Option<String>,
+    initial_always_on_top: bool,
 ) -> tauri::Result<()> {
     let click_through_item = CheckMenuItem::with_id(
         app,
@@ -32,6 +34,14 @@ pub fn build_tray(
         "显示/隐藏歌词",
         true,
         true,
+        None::<&str>,
+    )?;
+    let always_on_top_item = CheckMenuItem::with_id(
+        app,
+        "toggle_always_on_top",
+        "置顶悬浮（取消则贴底不挡窗口）",
+        true,
+        initial_always_on_top,
         None::<&str>,
     )?;
     let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
@@ -60,7 +70,8 @@ pub fn build_tray(
 
     let mut menu_builder = MenuBuilder::new(app)
         .item(&click_through_item)
-        .item(&lyrics_item);
+        .item(&lyrics_item)
+        .item(&always_on_top_item);
 
     if monitors.len() > 1 {
         let next_mon_item =
@@ -81,6 +92,9 @@ pub fn build_tray(
         };
         if let Ok(mut g) = state.tray_lyrics_item.lock() {
             *g = Some(lyrics_item);
+        };
+        if let Ok(mut g) = state.tray_always_on_top_item.lock() {
+            *g = Some(always_on_top_item);
         };
         if let Ok(mut g) = state.selected_monitor_name.lock() {
             *g = initial_monitor_name;
@@ -107,6 +121,10 @@ pub fn build_tray(
                 "toggle_lyrics" => {
                     let next = !state.lyrics_visible.load(Ordering::SeqCst);
                     apply_lyrics_visible(app_handle, &state, next);
+                }
+                "toggle_always_on_top" => {
+                    let next = !state.always_on_top.load(Ordering::SeqCst);
+                    apply_always_on_top(app_handle, &state, next);
                 }
                 "next_monitor" => {
                     let _ = cycle_monitor_internal(app_handle, &state);

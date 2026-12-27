@@ -1,7 +1,11 @@
 const EXIT_MS = 180;
 const LINE_LEAD_MS = 120;
+const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+const LATIN_RE = /[A-Za-z]/;
 
 const clampInt = (val, min, max) => Math.max(min, Math.min(max, Math.round(val)));
+
+const isPureLatin = (text = "") => LATIN_RE.test(text) && !CJK_RE.test(text);
 
 function populateChars(container, text, className = "char", varName = "--i", startIndex = 0) {
   container.innerHTML = "";
@@ -153,10 +157,13 @@ export class LyricStage {
     );
   }
 
-  resolveSceneKey(index) {
-    return this.sceneMode === "auto"
-      ? SCENE_ORDER[Math.abs(index) % SCENE_ORDER.length]
-      : this.sceneMode;
+  resolveSceneKey(index, text = "") {
+    if (this.sceneMode !== "auto") return this.sceneMode;
+    const candidate = SCENE_ORDER[Math.abs(index) % SCENE_ORDER.length];
+    if (candidate === "scene-b" && isPureLatin(text)) {
+      return this.currentSceneKey === "scene-d" ? "scene-c" : "scene-d";
+    }
+    return candidate;
   }
 
   clearImmediately() {
@@ -193,7 +200,7 @@ export class LyricStage {
     ref.renderText(item, hasYrc, registry);
     if (transText) populateChars(ref.trans, transText, "trans-char", "--ti");
     else ref.trans.innerHTML = "";
-    ref.meta.textContent = `${String(index + 1).padStart(2, "0")} / ${metaTag || "KAZEUTA"}`;
+    ref.meta.textContent = metaTag || "KazeUta";
 
     this.activeWordEls = registry;
     ref.el.classList.add("active");
@@ -204,7 +211,7 @@ export class LyricStage {
   }
 
   transitionToLine(item, index, metaTag) {
-    const nextScene = this.resolveSceneKey(index);
+    const nextScene = this.resolveSceneKey(index, item.text);
     const currentEl = this.slotRefs[this.currentSceneKey].el;
     const hasActive = currentEl.classList.contains("active");
 

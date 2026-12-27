@@ -6,6 +6,8 @@ use std::path::PathBuf;
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     pub selected_monitor: Option<String>,
+    #[serde(default)]
+    pub always_on_top: Option<bool>,
 }
 
 pub fn app_data_dir() -> Option<PathBuf> {

@@ -33,8 +33,9 @@ const CONTRAST_ORDER = ["clear", "high", "soft"];
 const CONTRAST_LABELS = { clear: "清晰", high: "高对比", soft: "通透" };
 
 export class ThemeController {
-  constructor({ particles, log, wallpaperImg, clearWallpaperBtn, customFontOption, fontSelect, animSelect, seasonSelect, seasonAutoOption, contrastBtn }) {
+  constructor({ particles, invoke, log, wallpaperImg, clearWallpaperBtn, customFontOption, fontSelect, animSelect, seasonSelect, seasonAutoOption, contrastBtn }) {
     this.particles = particles;
+    this.invoke = invoke;
     this.log = log;
     this.el = {
       wallpaperImg,
@@ -152,6 +153,7 @@ export class ThemeController {
     this.applyWallpaperBlob(file);
     Prefs.set("kazeuta_wallpaper_enabled", "1");
     await AssetStore.put("custom_wallpaper", { name: file.name, blob: file });
+    if (this.invoke) await this.invoke("set_always_on_top", { enabled: false });
   }
 
   async clearWallpaper() {
@@ -164,13 +166,17 @@ export class ThemeController {
     this.el.clearWallpaperBtn.hidden = true;
     Prefs.set("kazeuta_wallpaper_enabled", "0");
     await AssetStore.remove("custom_wallpaper");
+    if (this.invoke) await this.invoke("set_always_on_top", { enabled: true });
   }
 
   async initWallpaper() {
     if (Prefs.get("kazeuta_wallpaper_enabled", "0") !== "1") return;
     try {
       const stored = await AssetStore.get("custom_wallpaper");
-      if (stored?.blob) this.applyWallpaperBlob(stored.blob);
+      if (stored?.blob) {
+        this.applyWallpaperBlob(stored.blob);
+        if (this.invoke) await this.invoke("set_always_on_top", { enabled: false });
+      }
     } catch (err) {
       this.log(`restore wallpaper failed: ${err}`);
     }

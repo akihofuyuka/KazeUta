@@ -106,7 +106,7 @@ function setPreviewMode(enabled) {
 
   if (enabled) {
     const item = previewLyrics[previewIdx];
-    stage.currentSceneKey = stage.resolveSceneKey(previewIdx);
+    stage.currentSceneKey = stage.resolveSceneKey(previewIdx, item.text);
     stage.renderSceneLine(stage.currentSceneKey, item, previewIdx, item.tag);
     startPreviewLoop();
   }
@@ -209,14 +209,15 @@ async function bootstrap() {
     onSceneModeChanged: () => {
       if (isPreviewMode) {
         const item = previewLyrics[previewIdx];
-        stage.currentSceneKey = stage.resolveSceneKey(previewIdx);
+        stage.currentSceneKey = stage.resolveSceneKey(previewIdx, item.text);
         stage.renderSceneLine(stage.currentSceneKey, item, previewIdx, item.tag);
       } else if (activeLineIdx >= 0 && lyricData.lines[activeLineIdx]) {
         const pb = clock.snapshot;
-        stage.currentSceneKey = stage.resolveSceneKey(activeLineIdx);
+        const line = lyricData.lines[activeLineIdx];
+        stage.currentSceneKey = stage.resolveSceneKey(activeLineIdx, line.text);
         stage.renderSceneLine(
           stage.currentSceneKey,
-          lyricData.lines[activeLineIdx],
+          line,
           activeLineIdx,
           pb.artist ? `${pb.title} · ${pb.artist}` : (pb.title || "KAZEUTA")
         );

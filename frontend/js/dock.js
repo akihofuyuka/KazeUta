@@ -62,7 +62,7 @@ export class DebugDock {
       applyLyricsBtn: $("applyLyricsBtn"),
     };
 
-    this.theme = new ThemeController({ particles, log, ...this.el });
+    this.theme = new ThemeController({ particles, invoke, log, ...this.el });
   }
 
   async init(handlers) {

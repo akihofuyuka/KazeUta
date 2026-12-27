@@ -21,10 +21,12 @@ use window::MonitorChoice;
 pub struct AppState {
     pub click_through: AtomicBool,
     pub lyrics_visible: AtomicBool,
+    pub always_on_top: AtomicBool,
     pub latest_playback: Mutex<Option<SmtcSnapshot>>,
     pub latest_lyrics: Mutex<Option<LyricPayload>>,
     pub tray_click_through_item: Mutex<Option<CheckMenuItem<Wry>>>,
     pub tray_lyrics_item: Mutex<Option<CheckMenuItem<Wry>>>,
+    pub tray_always_on_top_item: Mutex<Option<CheckMenuItem<Wry>>>,
     pub selected_monitor_name: Mutex<Option<String>>,
     pub monitor_items: Mutex<Vec<MonitorChoice>>,
     pub lyric_cache: LyricCache,
@@ -33,14 +35,16 @@ pub struct AppState {
 }
 
 impl AppState {
-    fn new() -> Self {
+    fn new(always_on_top: bool) -> Self {
         Self {
             click_through: AtomicBool::new(true),
             lyrics_visible: AtomicBool::new(true),
+            always_on_top: AtomicBool::new(always_on_top),
             latest_playback: Mutex::new(None),
             latest_lyrics: Mutex::new(None),
             tray_click_through_item: Mutex::new(None),
             tray_lyrics_item: Mutex::new(None),
+            tray_always_on_top_item: Mutex::new(None),
             selected_monitor_name: Mutex::new(None),
             monitor_items: Mutex::new(Vec::new()),
             lyric_cache: Mutex::new(HashMap::new()),
@@ -97,6 +101,11 @@ fn set_click_through(app: AppHandle, state: State<'_, AppState>, enabled: bool) 
 }
 
 #[tauri::command]
+fn set_always_on_top(app: AppHandle, state: State<'_, AppState>, enabled: bool) {
+    window::apply_always_on_top(&app, &state, enabled);
+}
+
+#[tauri::command]
 fn cycle_monitor(app: AppHandle, state: State<'_, AppState>) -> Option<String> {
     window::cycle_monitor_internal(&app, &state)
 }
@@ -133,21 +142,25 @@ async fn refetch_lyrics(
 
 fn main() {
     logger::init_log();
+    let cfg = config::load_config();
+    let initial_always_on_top = cfg.always_on_top.unwrap_or(true);
 
     tauri::Builder::default()
-        .manage(AppState::new())
+        .manage(AppState::new(initial_always_on_top))
         .invoke_handler(tauri::generate_handler![
             get_initial_state,
             set_click_through,
+            set_always_on_top,
             cycle_monitor,
             refetch_lyrics,
             frontend_log
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let main_window = app
                 .get_webview_window("main")
                 .expect("main window must exist");
-            let initial_monitor_name = window::configure_overlay_window(&main_window);
+            let initial_monitor_name =
+                window::configure_overlay_window(&main_window, initial_always_on_top);
             let monitors = main_window.available_monitors().unwrap_or_default();
             let primary_name = main_window
                 .primary_monitor()
@@ -160,6 +173,7 @@ fn main() {
                 &monitors,
                 primary_name.as_deref(),
                 initial_monitor_name,
+                initial_always_on_top,
             )?;
 
             smtc::spawn_smtc_monitor(app.handle().clone());
