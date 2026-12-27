@@ -1,0 +1,9 @@
+src-tauri/target/
+src-tauri/gen/
+frontend/fonts/*.otf
+frontend/fonts/*.ttf
+frontend/fonts/*.woff
+frontend/fonts/*.woff2
+*.log
+.DS_Store
+Thumbs.db

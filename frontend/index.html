@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KazeUta</title>
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/base.css" />
+  <link rel="stylesheet" href="./css/animations.css" />
+  <link rel="stylesheet" href="./css/scenes.css" />
+  <link rel="stylesheet" href="./css/dock.css" />
+</head>
+<body class="click-through playback-idle contrast-clear" data-anim="hop">
+  <!-- 可选固定壁纸层（默认透明隐藏；导入固定壁纸后通过 IndexedDB 永久记住） -->
+  <div class="wallpaper-wrap" id="wallpaperWrap">
+    <div class="wallpaper-img" id="wallpaperImg"></div>
+  </div>
+  <div class="atmosphere-overlay"></div>
+
+  <!-- 60fps 四季粒子画布（默认自动按月份切换，冬季飘雪） -->
+  <canvas id="ambientCanvas"></canvas>
+
+  <!-- 四方位动态 MV 歌词主舞台 -->
+  <main class="mv-stage" id="mvStage" title="预览模式下点击空白处切换下一句">
+    <!-- Scene A: 左上星芒错落横排 -->
+    <section class="scene scene-a" id="sceneA" aria-live="polite">
+      <svg class="svg-decor" viewBox="0 0 480 140" preserveAspectRatio="none" aria-hidden="true">
+        <line class="diag-line" x1="12" y1="98" x2="430" y2="18" />
+        <line class="line-glint diag-glint" x1="12" y1="98" x2="430" y2="18" />
+        <line class="sub-line" x1="68" y1="122" x2="380" y2="122" />
+        <line class="line-glint sub-glint" x1="68" y1="122" x2="380" y2="122" />
+        <rect class="crystal-diamond" x="22" y="40" width="52" height="52" />
+        <rect class="crystal-diamond-inner" x="34" y="52" width="28" height="28" />
+        <path class="star-glint" d="M48 14 L50.4 23.6 L60 26 L50.4 28.4 L48 38 L45.6 28.4 L36 26 L45.6 23.6 Z" />
+      </svg>
+      <div class="lyric-line" id="sceneAText"></div>
+      <div class="lyric-trans" id="sceneATrans"></div>
+      <div class="meta-row">
+        <span class="meta-tag" id="sceneAMeta">01 / KAZEUTA</span>
+      </div>
+    </section>
+
+    <!-- Scene B: 右上日系竖排 PV -->
+    <section class="scene scene-b" id="sceneB" aria-live="polite">
+      <svg class="svg-vertical" viewBox="0 0 160 380" preserveAspectRatio="xMaxYMin meet" aria-hidden="true">
+        <path id="vArcPath" class="v-arc" d="M 118 12 A 44 44 0 0 1 132 88" />
+        <circle class="arc-pearl" r="2.8">
+          <animateMotion dur="5.2s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1">
+            <mpath href="#vArcPath" />
+          </animateMotion>
+        </circle>
+        <line class="v-hairline" x1="122" y1="24" x2="122" y2="348" />
+        <line class="line-glint v-glint" x1="122" y1="24" x2="122" y2="348" />
+      </svg>
+      <div class="vertical-lyric" id="sceneBText"></div>
+      <div class="vertical-trans" id="sceneBTrans"></div>
+      <div class="vertical-meta meta-tag" id="sceneBMeta">02 / KAZEUTA</div>
+    </section>
+
+    <!-- Scene C: 顶部宽幕电影光环 -->
+    <section class="scene scene-c" id="sceneC" aria-live="polite">
+      <svg class="svg-orbital" viewBox="0 0 760 150" aria-hidden="true">
+        <path id="orbitPath" fill="none" stroke="none" d="M 40 75 A 340 52 0 1 0 720 75 A 340 52 0 1 0 40 75 Z" />
+        <ellipse class="orbit-ring" cx="380" cy="75" rx="340" ry="52" />
+        <ellipse class="orbit-ring-dashed" cx="380" cy="75" rx="354" ry="58" />
+        <circle class="orbit-dot" r="3.1">
+          <animateMotion dur="11s" repeatCount="indefinite">
+            <mpath href="#orbitPath" />
+          </animateMotion>
+        </circle>
+        <circle class="orbit-dot orbit-dot-ice" r="2.4">
+          <animateMotion dur="11s" begin="-5.5s" repeatCount="indefinite">
+            <mpath href="#orbitPath" />
+          </animateMotion>
+        </circle>
+      </svg>
+      <div class="wide-wrap">
+        <div class="ghost-echo" id="sceneCGhost" aria-hidden="true"></div>
+        <div class="wide-lyric" id="sceneCText"></div>
+      </div>
+      <div class="lyric-trans wide-trans" id="sceneCTrans"></div>
+      <div class="wide-meta meta-tag" id="sceneCMeta">03 / CINEMATIC</div>
+    </section>
+
+    <!-- Scene D: 左翼阶梯双行交错 -->
+    <section class="scene scene-d" id="sceneD" aria-live="polite">
+      <svg class="svg-brackets" viewBox="0 0 460 160" preserveAspectRatio="none" aria-hidden="true">
+        <g class="bracket-tl">
+          <path class="bracket-path" d="M 8 34 L 8 8 L 36 8" />
+        </g>
+        <g class="bracket-br">
+          <path class="bracket-path" d="M 452 126 L 452 152 L 424 152" />
+        </g>
+        <line class="crystal-slash" x1="28" y1="118" x2="128" y2="54" />
+        <line class="line-glint slash-glint" x1="28" y1="118" x2="128" y2="54" />
+        <path class="slash-star" d="M128 45 L130 52 L137 54 L130 56 L128 63 L126 56 L119 54 L126 52 Z" />
+      </svg>
+      <div class="stagger-line stagger-line-1" id="sceneDLine1"></div>
+      <div class="stagger-line stagger-line-2" id="sceneDLine2"></div>
+      <div class="lyric-trans stagger-trans" id="sceneDTrans"></div>
+      <div class="stagger-meta meta-tag" id="sceneDMeta">04 / STAGGERED</div>
+    </section>
+  </main>
+
+  <!-- 调试模式毛玻璃控制栏 -->
+  <nav class="dock" id="controlDock" aria-label="KazeUta 调试控制栏">
+    <div class="dock-status" id="statusBadge" title="当前 SMTC 与歌词状态">等待播放会话…</div>
+
+    <div class="dock-divider" aria-hidden="true"></div>
+
+    <div class="dock-group" role="group" aria-label="数据源模式">
+      <button class="dock-btn active" id="modeSmtcBtn" type="button">SMTC 实时</button>
+      <button class="dock-btn" id="modePreviewBtn" type="button">预览演示</button>
+    </div>
+
+    <div class="dock-group" id="previewControls" hidden>
+      <button class="dock-btn" id="playPauseBtn" type="button" title="播放或暂停预览轮播">
+        <svg id="playPauseIcon" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+        <span id="playPauseLabel">暂停</span>
+      </button>
+      <button class="dock-btn" id="nextBtn" type="button" title="下一句歌词">
+        <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+        <span>下一句</span>
+      </button>
+    </div>
+
+    <div class="dock-divider" aria-hidden="true"></div>
+
+    <div class="dock-group" role="group" aria-label="分镜排版">
+      <button class="dock-btn active" data-mode="auto" type="button">自动编排</button>
+      <button class="dock-btn" data-mode="scene-a" type="button">左上星芒</button>
+      <button class="dock-btn" data-mode="scene-b" type="button">右上竖排</button>
+      <button class="dock-btn" data-mode="scene-c" type="button">顶部光环</button>
+      <button class="dock-btn" data-mode="scene-d" type="button">左翼阶梯</button>
+    </div>
+
+    <div class="dock-divider" aria-hidden="true"></div>
+
+    <div class="dock-group dock-progress-group" role="group" aria-label="播放进度校准">
+      <button class="dock-btn" id="seekBackBtn" type="button" title="进度后退 5 秒">-5s</button>
+      <span class="dock-time" id="timeDisplay">0:00</span>
+      <input class="dock-seek" id="seekRange" type="range" min="0" max="240" step="1" value="0" aria-label="手动定位歌词进度" />
+      <span class="dock-time" id="durationDisplay">4:00</span>
+      <button class="dock-btn" id="seekFwdBtn" type="button" title="进度前进 5 秒">+5s</button>
+    </div>
+
+    <div class="dock-divider" aria-hidden="true"></div>
+
+    <div class="dock-group" role="group" aria-label="时间轴微调">
+      <button class="dock-btn" id="offsetMinusBtn" type="button" title="歌词提前 100ms">-0.1s</button>
+      <button class="dock-btn dock-offset-val" id="offsetResetBtn" type="button" title="点击重置偏移">0ms</button>
+      <button class="dock-btn" id="offsetPlusBtn" type="button" title="歌词延后 100ms">+0.1s</button>
+    </div>
+
+    <div class="dock-divider" aria-hidden="true"></div>
+
+    <div class="dock-group" role="group" aria-label="字体、季节与清晰度">
+      <select class="dock-select" id="fontSelect" aria-label="切换歌词字体" title="切换歌词字体">
+        <option value="source-han">思源宋体 Light</option>
+        <option value="zhuque">朱雀仿宋</option>
+        <option value="kaiti">霞鹜文楷 / 楷体</option>
+        <option value="fangsong">系统仿宋</option>
+        <option value="yahei">微软雅黑细体</option>
+        <option value="custom" id="customFontOption" hidden>自定义字体</option>
+      </select>
+      <button class="dock-btn" id="importFontBtn" type="button" title="导入本地 .ttf / .otf / .woff2 字体文件">导入字体</button>
+      <input type="file" id="fontFileInput" accept=".ttf,.otf,.woff,.woff2" hidden />
+
+      <select class="dock-select" id="animSelect" aria-label="切换歌词动效" title="切换歌词入场动效">
+        <option value="hop">动效: 弹性跳动</option>
+        <option value="float">动效: 柔雾浮现</option>
+        <option value="slide">动效: 微风侧滑</option>
+        <option value="bloom">动效: 星芒绽放</option>
+      </select>
+
+      <select class="dock-select" id="seasonSelect" aria-label="切换四季粒子" title="切换四季背景粒子">
+        <option value="auto" id="seasonAutoOption">粒子: 自动</option>
+        <option value="winter">❄ 冬 · 初雪</option>
+        <option value="spring">❀ 春 · 樱舞</option>
+        <option value="summer">✦ 夏 · 萤火</option>
+        <option value="autumn">❖ 秋 · 枫叶</option>
+        <option value="off">关闭粒子</option>
+      </select>
+
+      <button class="dock-btn" id="contrastBtn" type="button" title="切换歌词背景对比度（清晰 / 高对比 / 通透）">清晰度: 清晰</button>
+      <button class="dock-btn" id="fontDownBtn" type="button" title="缩小歌词字号">A-</button>
+      <button class="dock-btn" id="fontUpBtn" type="button" title="放大歌词字号">A+</button>
+    </div>
+
+    <div class="dock-divider" aria-hidden="true"></div>
+
+    <div class="dock-group">
+      <button class="dock-btn" id="refetchBtn" type="button" title="重新从网易云请求当前歌曲歌词">刷新歌词</button>
+      <button class="dock-btn" id="cycleMonitorBtn" type="button" title="切换主屏 / 副屏">切屏</button>
+      <button class="dock-btn dock-btn-accent" id="uploadBtn" type="button" title="导入并永久固定壁纸（重启自动保留）">固定壁纸</button>
+      <input type="file" id="wallpaperInput" accept="image/*" hidden />
+      <button class="dock-btn" id="clearWallpaperBtn" type="button" title="清除固定壁纸，恢复全透明叠在系统桌面上" hidden>恢复透明</button>
+      <button class="dock-btn" id="customLyricBtn" type="button">自定义</button>
+      <button class="dock-btn" id="hideUiBtn" type="button" title="隐藏控制栏 (快捷键 H)">隐藏 (H)</button>
+      <button class="dock-btn dock-btn-primary" id="lockClickThroughBtn" type="button" title="恢复鼠标穿透，继续点击桌面">恢复穿透</button>
+    </div>
+  </nav>
+
+  <button class="restore-ui-btn" id="restoreUiBtn" type="button">显示控制栏 (H)</button>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="lyric-drawer" id="lyricDrawer" aria-label="自定义歌词编辑器">
+    <div class="drawer-header">
+      <div class="drawer-title">自定义预览歌词</div>
+    </div>
+    <p class="drawer-hint">每行一句歌词，可选用“|”分隔右侧曲名角标（应用后将自动进入预览演示模式）。</p>
+    <textarea class="drawer-textarea" id="lyricTextarea" spellcheck="false"></textarea>
+    <div class="drawer-actions">
+      <button class="drawer-btn drawer-btn-secondary" id="closeDrawerBtn" type="button">取消</button>
+      <button class="drawer-btn drawer-btn-primary" id="applyLyricsBtn" type="button">应用并播放</button>
+    </div>
+  </aside>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

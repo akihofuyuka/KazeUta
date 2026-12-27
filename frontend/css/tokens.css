@@ -1,0 +1,63 @@
+@font-face {
+  font-family: "KazeUtaSerif";
+  src: url("../fonts/SourceHanSerifSC-Light.otf") format("opentype");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "ZhuqueFangsong";
+  src: url("../fonts/ZhuqueFangsong-Regular.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --text-main: #FFFFFF;
+  --text-sakura: #F9D6DB;
+  --text-ice: #A0D8E8;
+  --text-unsung: rgba(255, 249, 252, 0.76);
+  --scrim-alpha: 0.46;
+  --stroke-width: 0.55px;
+  --stroke-color: rgba(12, 24, 62, 0.62);
+  --lyric-shadow:
+    drop-shadow(0 0 1.5px rgba(10, 20, 52, 0.96))
+    drop-shadow(0 1px 3.5px rgba(10, 20, 52, 0.94))
+    drop-shadow(0 3px 14px rgba(12, 24, 62, 0.85));
+  --lyric-scale: 1;
+  --font-weight-lyric: 300;
+  --glass-text: #223866;
+  --font-serif: "KazeUtaSerif", "Source Han Serif SC", "Noto Serif SC", "Noto Serif JP", "Songti SC", Georgia, serif;
+  --font-sans: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+}
+
+body.contrast-soft {
+  --scrim-alpha: 0.14;
+  --stroke-width: 0px;
+  --stroke-color: transparent;
+  --lyric-shadow:
+    drop-shadow(0 1px 6px rgba(14, 28, 68, 0.78))
+    drop-shadow(0 0 16px rgba(249, 214, 219, 0.45));
+}
+
+body.contrast-clear {
+  --scrim-alpha: 0.46;
+  --stroke-width: 0.55px;
+  --stroke-color: rgba(12, 24, 62, 0.62);
+  --lyric-shadow:
+    drop-shadow(0 0 1.5px rgba(10, 20, 52, 0.96))
+    drop-shadow(0 1px 3.5px rgba(10, 20, 52, 0.94))
+    drop-shadow(0 3px 14px rgba(12, 24, 62, 0.85));
+}
+
+body.contrast-high {
+  --scrim-alpha: 0.68;
+  --stroke-width: 0.85px;
+  --stroke-color: rgba(8, 16, 42, 0.82);
+  --lyric-shadow:
+    drop-shadow(0 0 2px rgba(8, 16, 42, 1))
+    drop-shadow(0 1px 5px rgba(8, 16, 42, 0.98))
+    drop-shadow(0 4px 18px rgba(8, 16, 42, 0.92));
+}

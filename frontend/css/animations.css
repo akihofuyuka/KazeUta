@@ -1,0 +1,86 @@
+/* =========================================================
+   歌词动效预设注册表（新增动效只需添加一组 body[data-anim="..."] 与 @keyframes）
+   ========================================================= */
+:root {
+  --enter-anim: anim-hop-in;
+  --trans-anim: anim-hop-trans;
+  --exit-anim: anim-exit-up;
+  --enter-from-transform: translateY(20px) scale(0.88);
+  --enter-from-blur: 5px;
+}
+
+body[data-anim="hop"] {
+  --enter-anim: anim-hop-in;
+  --trans-anim: anim-hop-trans;
+  --exit-anim: anim-exit-up;
+  --enter-from-transform: translateY(20px) scale(0.88);
+  --enter-from-blur: 5px;
+}
+
+body[data-anim="float"] {
+  --enter-anim: anim-float-in;
+  --trans-anim: anim-float-in;
+  --exit-anim: anim-exit-up;
+  --enter-from-transform: translateY(14px);
+  --enter-from-blur: 4px;
+}
+
+body[data-anim="slide"] {
+  --enter-anim: anim-slide-in;
+  --trans-anim: anim-slide-in;
+  --exit-anim: anim-exit-fade;
+  --enter-from-transform: translateX(-16px);
+  --enter-from-blur: 4px;
+}
+
+body[data-anim="bloom"] {
+  --enter-anim: anim-bloom-in;
+  --trans-anim: anim-bloom-in;
+  --exit-anim: anim-exit-fade;
+  --enter-from-transform: scale(1.12);
+  --enter-from-blur: 8px;
+}
+
+/* 1. 弹性跳动 (默认) */
+@keyframes anim-hop-in {
+  0%   { opacity: 0; transform: translateY(20px) scale(0.88); filter: blur(5px); }
+  58%  { opacity: 1; transform: translateY(-9px) scale(1.06); filter: blur(0); }
+  82%  { opacity: 1; transform: translateY(2px) scale(0.99); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+@keyframes anim-hop-trans {
+  0%   { opacity: 0; transform: translateY(14px) scale(0.92); filter: blur(3px); }
+  60%  { opacity: 1; transform: translateY(-5.5px) scale(1.04); filter: blur(0); }
+  84%  { opacity: 1; transform: translateY(1px) scale(0.995); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+/* 2. 柔雾浮现 */
+@keyframes anim-float-in {
+  0%   { opacity: 0; transform: translateY(14px); filter: blur(4px); }
+  100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+/* 3. 微风侧滑 */
+@keyframes anim-slide-in {
+  0%   { opacity: 0; transform: translateX(-16px); filter: blur(4px); }
+  100% { opacity: 1; transform: translateX(0); filter: blur(0); }
+}
+
+/* 4. 星芒绽放 */
+@keyframes anim-bloom-in {
+  0%   { opacity: 0; transform: scale(1.12); filter: blur(8px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+/* 退场动画 */
+@keyframes anim-exit-up {
+  0%   { opacity: 1; transform: translateY(0); filter: blur(0); }
+  100% { opacity: 0; transform: translateY(-10px); filter: blur(4px); }
+}
+
+@keyframes anim-exit-fade {
+  0%   { opacity: 1; transform: scale(1); filter: blur(0); }
+  100% { opacity: 0; transform: scale(1.04); filter: blur(6px); }
+}

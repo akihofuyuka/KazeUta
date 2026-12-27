@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version override (YYYY.M.D, leave empty for today UTC+8)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve CalVer version
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "push") {
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag.TrimStart("v")
+          } elseif ("${{ inputs.version }}" -ne "") {
+            $ver = "${{ inputs.version }}".Trim().TrimStart("v")
+            $tag = "v$ver"
+          } else {
+            $cst = [DateTime]::UtcNow.AddHours(8)
+            $ver = "{0}.{1}.{2}" -f $cst.Year, $cst.Month, $cst.Day
+            $tag = "v$ver"
+          }
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Invalid version format '$ver' (expected YYYY.M.D without leading zeros)"
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Resolved release: tag=$tag version=$ver"
+
+      - name: Stamp version into manifests
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $cargoPath = "src-tauri/Cargo.toml"
+          $cargo = [System.IO.File]::ReadAllText($cargoPath)
+          $cargo = [regex]::Replace($cargo, '(?m)^version = "[^"]+"', "version = `"$ver`"", 1)
+          [System.IO.File]::WriteAllText($cargoPath, $cargo, (New-Object System.Text.UTF8Encoding($false)))
+
+          $confPath = "src-tauri/tauri.conf.json"
+          $conf = [System.IO.File]::ReadAllText($confPath)
+          $conf = [regex]::Replace($conf, '("version"\s*:\s*)"[^"]+"', "`$1`"$ver`"", 1)
+          [System.IO.File]::WriteAllText($confPath, $conf, (New-Object System.Text.UTF8Encoding($false)))
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Cache open-source fonts
+        uses: actions/cache@v4
+        with:
+          path: frontend/fonts
+          key: fonts-${{ hashFiles('scripts/fetch-fonts.ps1') }}
+
+      - name: Fetch open-source fonts
+        shell: pwsh
+        run: ./scripts/fetch-fonts.ps1
+
+      - name: Run unit tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build release binary
+        working-directory: src-tauri
+        run: cargo build --release
+
+      - name: Package binary and checksum
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $name = "KazeUta-v$ver-windows-x64.exe"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "src-tauri/target/release/KazeUta.exe" "dist/$name" -Force
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -FilePath "dist/KazeUta-v$ver-windows-x64.sha256" -Encoding ascii
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: KazeUta ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/KazeUta-v${{ steps.meta.outputs.version }}-windows-x64.exe
+            dist/KazeUta-v${{ steps.meta.outputs.version }}-windows-x64.sha256
