@@ -1,3 +1,15 @@
+import { Prefs } from "./storage.js";
+
+const OFFSET_PREF_KEY = "kazeuta_offset_ms";
+const MIN_OFFSET_MS = -15000;
+const MAX_OFFSET_MS = 15000;
+
+function clampOffsetMs(ms) {
+  const n = Math.round(Number(ms));
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(MIN_OFFSET_MS, Math.min(MAX_OFFSET_MS, n));
+}
+
 export class PlaybackClock {
   constructor() {
     this.snapshot = {
@@ -19,7 +31,13 @@ export class PlaybackClock {
     this.anchorPosMs = 0;
     this.anchorPerfMs = performance.now();
     this.lastTrackKey = "";
-    this.offsetMs = 0;
+    this.offsetMs = clampOffsetMs(parseInt(Prefs.get(OFFSET_PREF_KEY, "0"), 10));
+  }
+
+  setOffsetMs(ms) {
+    this.offsetMs = clampOffsetMs(ms);
+    Prefs.set(OFFSET_PREF_KEY, this.offsetMs);
+    return this.offsetMs;
   }
 
   getEstimatedMs(nowPerf = performance.now()) {

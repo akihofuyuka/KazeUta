@@ -20,9 +20,12 @@
   <!-- 60fps 四季粒子画布（默认自动按月份切换，冬季飘雪） -->
   <canvas id="ambientCanvas"></canvas>
 
-  <!-- 四方位动态 MV 歌词主舞台 -->
+  <!-- 纯 Alpha 动态氛围画布（风纹随季 / 水面弦振 / 刻度 / 涟漪 / 纸丝 / 胶片观景窗） -->
+  <canvas id="ambienceCanvas"></canvas>
+
+  <!-- 五分镜动态 MV 歌词主舞台 -->
   <main class="mv-stage" id="mvStage" title="预览模式下点击空白处切换下一句">
-    <!-- Scene A: 左上星芒错落横排 -->
+    <!-- Scene A: 左上横排 -->
     <section class="scene scene-a" id="sceneA" aria-live="polite">
       <svg class="svg-decor" viewBox="0 0 480 140" preserveAspectRatio="none" aria-hidden="true">
         <line class="diag-line" x1="12" y1="98" x2="430" y2="18" />
@@ -40,7 +43,7 @@
       </div>
     </section>
 
-    <!-- Scene B: 右上日系竖排 PV -->
+    <!-- Scene B: 右上竖排 -->
     <section class="scene scene-b" id="sceneB" aria-live="polite">
       <svg class="svg-vertical" viewBox="0 0 160 380" preserveAspectRatio="xMaxYMin meet" aria-hidden="true">
         <path id="vArcPath" class="v-arc" d="M 118 12 A 44 44 0 0 1 132 88" />
@@ -57,7 +60,7 @@
       <div class="vertical-meta meta-tag" id="sceneBMeta">KazeUta</div>
     </section>
 
-    <!-- Scene C: 顶部宽幕电影光环 -->
+    <!-- Scene C: 顶部宽幕 -->
     <section class="scene scene-c" id="sceneC" aria-live="polite">
       <svg class="svg-orbital" viewBox="0 0 760 150" aria-hidden="true">
         <path id="orbitPath" fill="none" stroke="none" d="M 40 75 A 340 52 0 1 0 720 75 A 340 52 0 1 0 40 75 Z" />
@@ -82,7 +85,7 @@
       <div class="wide-meta meta-tag" id="sceneCMeta">KazeUta</div>
     </section>
 
-    <!-- Scene D: 左翼阶梯双行交错 -->
+    <!-- Scene D: 左翼阶梯双行 -->
     <section class="scene scene-d" id="sceneD" aria-live="polite">
       <svg class="svg-brackets" viewBox="0 0 460 160" preserveAspectRatio="none" aria-hidden="true">
         <g class="bracket-tl">
@@ -100,78 +103,126 @@
       <div class="lyric-trans stagger-trans" id="sceneDTrans"></div>
       <div class="stagger-meta meta-tag" id="sceneDMeta">KazeUta</div>
     </section>
+
+    <!-- Scene Center: 居中宽幕 -->
+    <section class="scene scene-center" id="sceneCenter" aria-live="polite">
+      <svg class="svg-center-star" viewBox="0 0 640 150" preserveAspectRatio="none" aria-hidden="true">
+        <line class="center-hairline center-hairline-top" x1="88" y1="20" x2="552" y2="20" />
+        <line class="line-glint center-glint" x1="88" y1="20" x2="552" y2="20" />
+        <line class="center-hairline center-hairline-bot" x1="116" y1="130" x2="524" y2="130" />
+        <rect class="center-diamond center-diamond-l" x="24" y="65" width="20" height="20" />
+        <rect class="center-diamond center-diamond-r" x="596" y="65" width="20" height="20" />
+        <path class="center-star center-star-l" d="M34 32 L36 39 L43 41 L36 43 L34 50 L32 43 L25 41 L32 39 Z" />
+        <path class="center-star center-star-r" d="M606 100 L608 107 L615 109 L608 111 L606 118 L604 111 L597 109 L604 107 Z" />
+      </svg>
+      <div class="center-lyric" id="sceneCenterText"></div>
+      <div class="lyric-trans" id="sceneCenterTrans"></div>
+      <div class="center-meta meta-tag" id="sceneCenterMeta">KazeUta</div>
+    </section>
   </main>
 
-  <!-- 调试模式毛玻璃控制栏 -->
+  <!-- 调试模式毛玻璃控制栏（双行紧凑收纳） -->
   <nav class="dock" id="controlDock" aria-label="KazeUta 调试控制栏">
-    <div class="dock-status" id="statusBadge" title="当前 SMTC 与歌词状态">等待播放会话…</div>
+    <!-- 第一行：播放源、进度/偏移校准与快捷操作 -->
+    <div class="dock-row">
+      <div class="dock-status" id="statusBadge" title="当前 SMTC 与歌词状态">等待播放会话…</div>
 
-    <div class="dock-divider" aria-hidden="true"></div>
+      <div class="dock-divider" aria-hidden="true"></div>
 
-    <div class="dock-group" role="group" aria-label="数据源模式">
-      <button class="dock-btn active" id="modeSmtcBtn" type="button">SMTC 实时</button>
-      <button class="dock-btn" id="modePreviewBtn" type="button">预览演示</button>
-    </div>
-
-    <div class="dock-group" id="previewControls" hidden>
-      <button class="dock-btn" id="playPauseBtn" type="button" title="播放或暂停预览轮播">
-        <svg id="playPauseIcon" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
-        <span id="playPauseLabel">暂停</span>
-      </button>
-      <button class="dock-btn" id="nextBtn" type="button" title="下一句歌词">
-        <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
-        <span>下一句</span>
-      </button>
-    </div>
-
-    <div class="dock-divider" aria-hidden="true"></div>
-
-    <div class="dock-group" role="group" aria-label="分镜排版">
-      <button class="dock-btn active" data-mode="auto" type="button">自动编排</button>
-      <button class="dock-btn" data-mode="scene-a" type="button">左上星芒</button>
-      <button class="dock-btn" data-mode="scene-b" type="button">右上竖排</button>
-      <button class="dock-btn" data-mode="scene-c" type="button">顶部光环</button>
-      <button class="dock-btn" data-mode="scene-d" type="button">左翼阶梯</button>
-    </div>
-
-    <div class="dock-divider" aria-hidden="true"></div>
-
-    <div class="dock-group dock-progress-group" role="group" aria-label="播放进度校准">
-      <button class="dock-btn" id="seekBackBtn" type="button" title="进度后退 5 秒">-5s</button>
-      <span class="dock-time" id="timeDisplay">0:00</span>
-      <input class="dock-seek" id="seekRange" type="range" min="0" max="240" step="1" value="0" aria-label="手动定位歌词进度" />
-      <span class="dock-time" id="durationDisplay">4:00</span>
-      <button class="dock-btn" id="seekFwdBtn" type="button" title="进度前进 5 秒">+5s</button>
-    </div>
-
-    <div class="dock-divider" aria-hidden="true"></div>
-
-    <div class="dock-group" role="group" aria-label="时间轴微调">
-      <button class="dock-btn" id="offsetMinusBtn" type="button" title="歌词提前 100ms">-0.1s</button>
-      <button class="dock-btn dock-offset-val" id="offsetResetBtn" type="button" title="点击重置偏移">0ms</button>
-      <button class="dock-btn" id="offsetPlusBtn" type="button" title="歌词延后 100ms">+0.1s</button>
-    </div>
-
-    <div class="dock-divider" aria-hidden="true"></div>
-
-    <div class="dock-group" role="group" aria-label="字体、季节与清晰度">
-      <select class="dock-select" id="fontSelect" aria-label="切换歌词字体" title="切换歌词字体">
-        <option value="source-han">思源宋体 Light</option>
-        <option value="zhuque">朱雀仿宋</option>
-        <option value="kaiti">霞鹜文楷 / 楷体</option>
-        <option value="fangsong">系统仿宋</option>
-        <option value="yahei">微软雅黑细体</option>
-        <option value="custom" id="customFontOption" hidden>自定义字体</option>
+      <select class="dock-select" id="sourceSelect" aria-label="数据源模式" title="切换 SMTC 实时或本地预览演示">
+        <option value="smtc">源: SMTC 实时</option>
+        <option value="preview">源: 预览演示</option>
       </select>
-      <button class="dock-btn" id="importFontBtn" type="button" title="导入本地 .ttf / .otf / .woff2 字体文件">导入字体</button>
-      <input type="file" id="fontFileInput" accept=".ttf,.otf,.woff,.woff2" hidden />
 
-      <select class="dock-select" id="animSelect" aria-label="切换歌词动效" title="切换歌词入场动效">
+      <div class="dock-group dock-progress-group" id="smtcControls" role="group" aria-label="进度与时间轴校准">
+        <button class="dock-btn" id="seekBackBtn" type="button" title="进度后退 5 秒">-5s</button>
+        <span class="dock-time" id="timeDisplay">0:00</span>
+        <input class="dock-seek" id="seekRange" type="range" min="0" max="240" step="1" value="0" aria-label="手动定位歌词进度" />
+        <span class="dock-time" id="durationDisplay">4:00</span>
+        <button class="dock-btn" id="seekFwdBtn" type="button" title="进度前进 5 秒">+5s</button>
+        <div class="dock-divider" aria-hidden="true"></div>
+        <button class="dock-btn" id="offsetMinusBtn" type="button" title="歌词提前 100ms">-0.1s</button>
+        <button class="dock-btn dock-offset-val" id="offsetResetBtn" type="button" title="点击重置偏移">0ms</button>
+        <button class="dock-btn" id="offsetPlusBtn" type="button" title="歌词延后 100ms">+0.1s</button>
+      </div>
+
+      <div class="dock-group" id="previewControls" hidden>
+        <button class="dock-btn" id="playPauseBtn" type="button" title="播放或暂停预览轮播">
+          <svg id="playPauseIcon" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+          <span id="playPauseLabel">暂停</span>
+        </button>
+        <button class="dock-btn" id="nextBtn" type="button" title="下一句歌词">
+          <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+          <span>下一句</span>
+        </button>
+        <button class="dock-btn" id="customLyricBtn" type="button" title="编辑预览歌词">自定义歌词</button>
+      </div>
+
+      <div class="dock-spacer" aria-hidden="true"></div>
+
+      <div class="dock-group">
+        <button class="dock-btn tauri-only" id="refetchBtn" type="button" title="重新从网易云请求当前歌曲歌词">刷新</button>
+        <button class="dock-btn tauri-only" id="cycleMonitorBtn" type="button" title="切换主屏 / 副屏">切屏</button>
+        <button class="dock-btn" id="hideUiBtn" type="button" title="隐藏控制栏 (快捷键 H)">隐藏</button>
+        <button class="dock-btn dock-btn-primary tauri-only" id="lockClickThroughBtn" type="button" title="恢复鼠标穿透，继续点击桌面">恢复穿透</button>
+      </div>
+    </div>
+
+    <div class="dock-row-sep" aria-hidden="true"></div>
+
+    <!-- 第二行：全部视觉样式下拉收纳 -->
+    <div class="dock-row">
+      <select class="dock-select" id="layoutSelect" aria-label="分镜排版" title="切换歌词分镜排版">
+        <option value="auto">排版: 随机</option>
+        <option value="scene-center">排版: 居中宽幕</option>
+        <option value="scene-a">排版: 左上横排</option>
+        <option value="scene-b">排版: 右上竖排</option>
+        <option value="scene-c">排版: 顶部宽幕</option>
+        <option value="scene-d">排版: 左翼阶梯</option>
+      </select>
+
+      <select class="dock-select" id="ambienceSelect" aria-label="氛围装饰" title="切换透明背景氛围装饰">
+        <option value="auto">氛围: 随机</option>
+        <option value="wind">氛围: 风纹随季</option>
+        <option value="water">氛围: 水面弦振</option>
+        <option value="scale">氛围: 刻度</option>
+        <option value="ripple">氛围: 涟漪</option>
+        <option value="sumi">氛围: 纸丝</option>
+        <option value="viewfinder">氛围: 胶片 · 观景窗</option>
+        <option value="classic">氛围: 经典星芒</option>
+        <option value="off">氛围: 纯净无饰</option>
+      </select>
+
+      <select class="dock-select" id="paletteSelect" aria-label="歌词配色" title="切换通用配色（自动适配明暗护光）">
+        <option value="frost">配色: 霜白夜幕</option>
+        <option value="ink">配色: 墨黑素纸</option>
+        <option value="celadon">配色: 青瓷烟雨</option>
+        <option value="slate">配色: 靛蓝远山</option>
+        <option value="sakura">配色: 樱绯暮雪</option>
+        <option value="amber">配色: 琥珀暖光</option>
+        <option value="custom" id="customPaletteOption" hidden>配色: 自定义</option>
+        <option value="__pick__">+ 自定义主题色…</option>
+      </select>
+      <input type="color" id="paletteColorInput" value="#ffffff" hidden />
+
+      <select class="dock-select" id="animSelect" aria-label="歌词动效" title="切换歌词入场动效">
+        <option value="auto">动效: 随机</option>
         <option value="hop">动效: 弹性跳动</option>
         <option value="float">动效: 柔雾浮现</option>
         <option value="slide">动效: 微风侧滑</option>
-        <option value="bloom">动效: 星芒绽放</option>
+        <option value="bloom">动效: 聚焦绽放</option>
       </select>
+
+      <select class="dock-select" id="fontSelect" aria-label="切换歌词字体" title="切换歌词字体">
+        <option value="source-han">字体: 思源宋体 Light</option>
+        <option value="zhuque">字体: 朱雀仿宋</option>
+        <option value="kaiti">字体: 霞鹜文楷 / 楷体</option>
+        <option value="fangsong">字体: 系统仿宋</option>
+        <option value="yahei">字体: 微软雅黑细体</option>
+        <option value="custom" id="customFontOption" hidden>自定义字体</option>
+        <option value="__import__">+ 导入本地字体…</option>
+      </select>
+      <input type="file" id="fontFileInput" accept=".ttf,.otf,.woff,.woff2" hidden />
 
       <select class="dock-select" id="seasonSelect" aria-label="切换四季粒子" title="切换四季背景粒子">
         <option value="auto" id="seasonAutoOption">粒子: 自动</option>
@@ -179,25 +230,33 @@
         <option value="spring">❀ 春 · 樱舞</option>
         <option value="summer">✦ 夏 · 萤火</option>
         <option value="autumn">❖ 秋 · 枫叶</option>
-        <option value="off">关闭粒子</option>
+        <option value="off">粒子: 关闭</option>
       </select>
 
-      <button class="dock-btn" id="contrastBtn" type="button" title="切换歌词背景对比度（清晰 / 高对比 / 通透）">清晰度: 清晰</button>
-      <button class="dock-btn" id="fontDownBtn" type="button" title="缩小歌词字号">A-</button>
-      <button class="dock-btn" id="fontUpBtn" type="button" title="放大歌词字号">A+</button>
-    </div>
-
-    <div class="dock-divider" aria-hidden="true"></div>
-
-    <div class="dock-group">
-      <button class="dock-btn" id="refetchBtn" type="button" title="重新从网易云请求当前歌曲歌词">刷新歌词</button>
-      <button class="dock-btn" id="cycleMonitorBtn" type="button" title="切换主屏 / 副屏">切屏</button>
-      <button class="dock-btn dock-btn-accent" id="uploadBtn" type="button" title="导入并永久固定壁纸（重启自动保留）">固定壁纸</button>
+      <select class="dock-select" id="wallpaperSelect" aria-label="背景模式" title="切换全透明或固定壁纸（自动记住并贴底不挡窗口）">
+        <option value="transparent">背景: 全透明</option>
+        <optgroup id="browserBackdropGroup" label="网页模拟壁纸" hidden>
+          <option value="sim:night">模拟: 夜幕深蓝</option>
+          <option value="sim:sky">模拟: 晴空薄雾</option>
+          <option value="sim:washi">模拟: 日影和纸</option>
+          <option value="sim:alpha">模拟: 透明棋盘格</option>
+        </optgroup>
+        <option value="pinned" id="pinnedWallpaperOption" hidden>背景: 固定壁纸</option>
+        <option value="__pick__">+ 选择壁纸图片…</option>
+        <option value="__clear__" id="clearWallpaperOption" hidden>× 清除已存壁纸</option>
+      </select>
       <input type="file" id="wallpaperInput" accept="image/*" hidden />
-      <button class="dock-btn" id="clearWallpaperBtn" type="button" title="清除固定壁纸，恢复全透明叠在系统桌面上" hidden>恢复透明</button>
-      <button class="dock-btn" id="customLyricBtn" type="button">自定义</button>
-      <button class="dock-btn" id="hideUiBtn" type="button" title="隐藏控制栏 (快捷键 H)">隐藏 (H)</button>
-      <button class="dock-btn dock-btn-primary" id="lockClickThroughBtn" type="button" title="恢复鼠标穿透，继续点击桌面">恢复穿透</button>
+
+      <select class="dock-select" id="contrastSelect" aria-label="清晰度" title="切换歌词背景对比度">
+        <option value="clear">清晰度: 清晰</option>
+        <option value="high">清晰度: 高对比</option>
+        <option value="soft">清晰度: 通透</option>
+      </select>
+
+      <div class="dock-group">
+        <button class="dock-btn" id="fontDownBtn" type="button" title="缩小歌词字号">A-</button>
+        <button class="dock-btn" id="fontUpBtn" type="button" title="放大歌词字号">A+</button>
+      </div>
     </div>
   </nav>
 

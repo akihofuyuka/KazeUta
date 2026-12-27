@@ -9,7 +9,8 @@
   --enter-from-blur: 5px;
 }
 
-body[data-anim="hop"] {
+body[data-anim="hop"],
+.scene[data-anim="hop"] {
   --enter-anim: anim-hop-in;
   --trans-anim: anim-hop-trans;
   --exit-anim: anim-exit-up;
@@ -17,7 +18,8 @@ body[data-anim="hop"] {
   --enter-from-blur: 5px;
 }
 
-body[data-anim="float"] {
+body[data-anim="float"],
+.scene[data-anim="float"] {
   --enter-anim: anim-float-in;
   --trans-anim: anim-float-in;
   --exit-anim: anim-exit-up;
@@ -25,7 +27,8 @@ body[data-anim="float"] {
   --enter-from-blur: 4px;
 }
 
-body[data-anim="slide"] {
+body[data-anim="slide"],
+.scene[data-anim="slide"] {
   --enter-anim: anim-slide-in;
   --trans-anim: anim-slide-in;
   --exit-anim: anim-exit-fade;
@@ -33,7 +36,8 @@ body[data-anim="slide"] {
   --enter-from-blur: 4px;
 }
 
-body[data-anim="bloom"] {
+body[data-anim="bloom"],
+.scene[data-anim="bloom"] {
   --enter-anim: anim-bloom-in;
   --trans-anim: anim-bloom-in;
   --exit-anim: anim-exit-fade;
@@ -68,7 +72,7 @@ body[data-anim="bloom"] {
   100% { opacity: 1; transform: translateX(0); filter: blur(0); }
 }
 
-/* 4. 星芒绽放 */
+/* 4. 聚焦绽放 */
 @keyframes anim-bloom-in {
   0%   { opacity: 0; transform: scale(1.12); filter: blur(8px); }
   100% { opacity: 1; transform: scale(1); filter: blur(0); }

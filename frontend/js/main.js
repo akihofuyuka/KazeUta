@@ -1,9 +1,11 @@
 import { PlaybackClock } from "./clock.js";
 import { SeasonalParticles } from "./particles.js";
+import { AmbienceManager } from "./ambience/index.js";
 import { LyricStage } from "./stage.js";
 import { DebugDock } from "./dock.js";
 
 const tauriApi = window.__TAURI__ || null;
+const isBrowserPreview = !tauriApi;
 const invoke = tauriApi?.core?.invoke || null;
 const listen = tauriApi?.event?.listen || null;
 
@@ -25,10 +27,13 @@ let previewLyrics = [
   { text: "風に乗せて届く声、季節を越えて", tag: "KAZEUTA · MV", translation: "乘风而来的声音，跨越四季" },
   { text: "花びらが舞う空に、君の声を聴いた", tag: "SAKURA BREEZE", translation: "在花瓣飞舞的天空下，听见了你的声音" },
   { text: "水晶折射出微光，照亮整片蔚蓝", tag: "CRYSTAL PIANO", translation: "" },
+  { text: "Shadows drift across the quiet afternoon", tag: "AFTERNOON LIGHT", translation: "光影静静掠过午后窗台" },
+  { text: "遠くまで響く、約束のメロディ", tag: "FINALE", translation: "回响在远方的，约定旋律" },
 ];
 
 const clock = new PlaybackClock();
 const particles = new SeasonalParticles(document.getElementById("ambientCanvas"));
+const ambience = new AmbienceManager(document.getElementById("ambienceCanvas"));
 const stage = new LyricStage(particles);
 const mvStage = document.getElementById("mvStage");
 
@@ -38,10 +43,21 @@ let isPreviewMode = false;
 let previewIdx = 0;
 let previewPlaying = true;
 let previewTimer = null;
+let previewLineStartedAt = performance.now();
+const PREVIEW_LINE_DURATION_MS = 5000;
 
 let lyricData = { trackKey: "", format: "none", lines: [] };
 let activeLineIdx = -1;
 let lastUiClockUpdate = 0;
+let lastFramePerf = performance.now();
+let currentLineTiming = { startMs: 0, durationMs: 5000 };
+
+stage.onLineRendered = (info) => {
+  ambience.onLineChange(info);
+};
+stage.onBoundsUpdated = (bounds) => {
+  ambience.setBounds(bounds);
+};
 
 function updateStatus() {
   if (isPreviewMode) {
@@ -72,6 +88,7 @@ function onPlaybackEvent(snap) {
   if (trackChanged) {
     activeLineIdx = -1;
     stage.clearImmediately();
+    ambience.onTrackChange(snap.trackKey);
   }
   updateBodyClasses();
 }
@@ -87,14 +104,18 @@ function onLyricsEvent(payload) {
   updateStatus();
 }
 
+function stepPreview(delta = 1, resetTimer = true) {
+  previewIdx = (previewIdx + delta + previewLyrics.length) % previewLyrics.length;
+  previewLineStartedAt = performance.now();
+  const item = previewLyrics[previewIdx];
+  stage.transitionToLine(item, previewIdx, item.tag);
+  if (resetTimer) startPreviewLoop();
+}
+
 function startPreviewLoop() {
   clearInterval(previewTimer);
   if (!isPreviewMode || !previewPlaying) return;
-  previewTimer = setInterval(() => {
-    previewIdx = (previewIdx + 1) % previewLyrics.length;
-    const item = previewLyrics[previewIdx];
-    stage.transitionToLine(item, previewIdx, item.tag);
-  }, 5000);
+  previewTimer = setInterval(() => stepPreview(1, false), PREVIEW_LINE_DURATION_MS);
 }
 
 function setPreviewMode(enabled) {
@@ -105,6 +126,7 @@ function setPreviewMode(enabled) {
   activeLineIdx = -1;
 
   if (enabled) {
+    previewLineStartedAt = performance.now();
     const item = previewLyrics[previewIdx];
     stage.currentSceneKey = stage.resolveSceneKey(previewIdx, item.text);
     stage.renderSceneLine(stage.currentSceneKey, item, previewIdx, item.tag);
@@ -117,8 +139,10 @@ const dock = new DebugDock({
   clock,
   stage,
   particles,
+  ambience,
   invoke,
   log: feLog,
+  isBrowserPreview,
   onModeChange: setPreviewMode,
   onSeek: (targetMs) => {
     const lines = lyricData.trackKey === clock.snapshot.trackKey ? lyricData.lines : [];
@@ -137,17 +161,14 @@ const dock = new DebugDock({
 
 mvStage.addEventListener("click", () => {
   if (!isPreviewMode || clickThrough || dock.isDrawerOpen()) return;
-  previewIdx = (previewIdx + 1) % previewLyrics.length;
-  const item = previewLyrics[previewIdx];
-  stage.transitionToLine(item, previewIdx, item.tag);
-  startPreviewLoop();
+  stepPreview(1);
 });
 
 function mainLoop(nowPerf) {
+  const dt = Math.min(0.05, Math.max(0, (nowPerf - lastFramePerf) / 1000));
+  lastFramePerf = nowPerf;
   const pb = clock.snapshot;
-  if (lyricsVisible && (isPreviewMode || pb.isPlaying)) {
-    particles.draw();
-  }
+  let lineProgress = 0;
 
   if (!isPreviewMode && pb.hasSession) {
     const currentMs = clock.getCurrentMs(nowPerf);
@@ -164,17 +185,30 @@ function mainLoop(nowPerf) {
         activeLineIdx = idx;
         if (idx >= 0) {
           const line = lyricData.lines[idx];
+          const dur = line.endMs > line.startMs ? line.endMs - line.startMs : 4500;
+          currentLineTiming = { startMs: line.startMs, durationMs: dur };
           const tag = pb.artist ? `${pb.title} · ${pb.artist}` : (pb.title || "KAZEUTA");
           stage.transitionToLine(line, idx, tag);
         } else {
+          currentLineTiming = { startMs: 0, durationMs: 5000 };
           stage.showIntroCard(pb);
         }
       } else if (idx >= 0 && stage.activeWordEls.length > 0) {
         stage.updateYrcProgress(currentMs);
       }
+      if (idx >= 0 && currentLineTiming.durationMs > 0) {
+        lineProgress = Math.max(0, Math.min(1, (currentMs - currentLineTiming.startMs) / currentLineTiming.durationMs));
+      }
     } else if (pb.isPlaying) {
       stage.showIntroCard(pb);
     }
+  } else if (isPreviewMode && previewPlaying) {
+    lineProgress = Math.max(0, Math.min(1, (nowPerf - previewLineStartedAt) / PREVIEW_LINE_DURATION_MS));
+  }
+
+  if (lyricsVisible && (isPreviewMode || pb.isPlaying)) {
+    particles.draw();
+    ambience.frame(dt, lineProgress);
   }
 
   requestAnimationFrame(mainLoop);
@@ -182,7 +216,12 @@ function mainLoop(nowPerf) {
 
 async function bootstrap() {
   particles.resize();
-  window.addEventListener("resize", () => particles.resize());
+  ambience.resize();
+  window.addEventListener("resize", () => {
+    particles.resize();
+    ambience.resize();
+    ambience.setBounds(stage.measureActiveBounds());
+  });
 
   await dock.init({
     isPreviewMode: () => isPreviewMode,
@@ -201,10 +240,11 @@ async function bootstrap() {
     },
     onPreviewNext: () => {
       if (!isPreviewMode) return;
-      previewIdx = (previewIdx + 1) % previewLyrics.length;
-      const item = previewLyrics[previewIdx];
-      stage.transitionToLine(item, previewIdx, item.tag);
-      startPreviewLoop();
+      stepPreview(1);
+    },
+    onPreviewPrev: () => {
+      if (!isPreviewMode) return;
+      stepPreview(-1);
     },
     onSceneModeChanged: () => {
       if (isPreviewMode) {
@@ -250,9 +290,15 @@ async function bootstrap() {
     }
   }
 
-  updateBodyClasses();
+  if (isBrowserPreview) {
+    document.body.classList.add("browser-preview");
+    clickThrough = false;
+    setPreviewMode(true);
+  } else {
+    updateBodyClasses();
+  }
   feLog(
-    `bootstrap ok (esm=true, anim=${dock.getAnimPreset()}, season=${particles.getActiveSeason()}, track='${clock.snapshot.title}', lines=${lyricData.lines.length}, hasTimeline=${clock.snapshot.hasTimeline})`
+    `bootstrap ok (esm=true, anim=${dock.getAnimPreset()}, ambience=${dock.getAmbienceMode()}, palette=${dock.getPaletteKey()}, season=${particles.getActiveSeason()}, offsetMs=${clock.offsetMs}, track='${clock.snapshot.title}', lines=${lyricData.lines.length}, hasTimeline=${clock.snapshot.hasTimeline})`
   );
   requestAnimationFrame(mainLoop);
 }

@@ -6,7 +6,7 @@ export function formatMmSs(ms) {
 }
 
 export class DebugDock {
-  constructor({ clock, stage, particles, invoke, log, onModeChange, onSeek, onCustomLyrics }) {
+  constructor({ clock, stage, particles, ambience, invoke, log, isBrowserPreview = false, onModeChange, onSeek, onCustomLyrics }) {
     this.clock = clock;
     this.stage = stage;
     this.invoke = invoke;
@@ -15,18 +15,18 @@ export class DebugDock {
     this.onSeek = onSeek;
     this.onCustomLyrics = onCustomLyrics;
     this.isDraggingSeek = false;
+    this.flashTimer = null;
 
     const $ = (id) => document.getElementById(id);
     this.el = {
       statusBadge: $("statusBadge"),
-      modeSmtcBtn: $("modeSmtcBtn"),
-      modePreviewBtn: $("modePreviewBtn"),
+      sourceSelect: $("sourceSelect"),
+      smtcControls: $("smtcControls"),
       previewControls: $("previewControls"),
       playPauseBtn: $("playPauseBtn"),
       playPauseIcon: $("playPauseIcon"),
       playPauseLabel: $("playPauseLabel"),
       nextBtn: $("nextBtn"),
-      modeButtons: document.querySelectorAll("[data-mode]"),
       seekBackBtn: $("seekBackBtn"),
       seekFwdBtn: $("seekFwdBtn"),
       seekRange: $("seekRange"),
@@ -35,22 +35,28 @@ export class DebugDock {
       offsetMinusBtn: $("offsetMinusBtn"),
       offsetResetBtn: $("offsetResetBtn"),
       offsetPlusBtn: $("offsetPlusBtn"),
+      layoutSelect: $("layoutSelect"),
+      animSelect: $("animSelect"),
+      ambienceSelect: $("ambienceSelect"),
+      paletteSelect: $("paletteSelect"),
+      customPaletteOption: $("customPaletteOption"),
+      paletteColorInput: $("paletteColorInput"),
       fontSelect: $("fontSelect"),
       customFontOption: $("customFontOption"),
-      importFontBtn: $("importFontBtn"),
       fontFileInput: $("fontFileInput"),
-      animSelect: $("animSelect"),
       seasonSelect: $("seasonSelect"),
       seasonAutoOption: $("seasonAutoOption"),
-      contrastBtn: $("contrastBtn"),
+      wallpaperSelect: $("wallpaperSelect"),
+      browserBackdropGroup: $("browserBackdropGroup"),
+      pinnedWallpaperOption: $("pinnedWallpaperOption"),
+      clearWallpaperOption: $("clearWallpaperOption"),
+      wallpaperInput: $("wallpaperInput"),
+      wallpaperImg: $("wallpaperImg"),
+      contrastSelect: $("contrastSelect"),
       fontDownBtn: $("fontDownBtn"),
       fontUpBtn: $("fontUpBtn"),
       refetchBtn: $("refetchBtn"),
       cycleMonitorBtn: $("cycleMonitorBtn"),
-      uploadBtn: $("uploadBtn"),
-      wallpaperInput: $("wallpaperInput"),
-      clearWallpaperBtn: $("clearWallpaperBtn"),
-      wallpaperImg: $("wallpaperImg"),
       customLyricBtn: $("customLyricBtn"),
       hideUiBtn: $("hideUiBtn"),
       restoreUiBtn: $("restoreUiBtn"),
@@ -62,7 +68,7 @@ export class DebugDock {
       applyLyricsBtn: $("applyLyricsBtn"),
     };
 
-    this.theme = new ThemeController({ particles, invoke, log, ...this.el });
+    this.theme = new ThemeController({ stage, particles, ambience, invoke, log, isBrowserPreview, ...this.el });
   }
 
   async init(handlers) {
@@ -75,13 +81,25 @@ export class DebugDock {
     return this.theme.animPreset;
   }
 
+  getAmbienceMode() {
+    return this.theme.ambienceMode;
+  }
+
+  getPaletteKey() {
+    return this.theme.paletteKey;
+  }
+
   setStatus(text) {
     this.el.statusBadge.textContent = text;
   }
 
   flashStatus(text, restoreFn, ms = 2200) {
+    clearTimeout(this.flashTimer);
     this.setStatus(text);
-    setTimeout(restoreFn, ms);
+    this.flashTimer = setTimeout(() => {
+      this.flashTimer = null;
+      restoreFn();
+    }, ms);
   }
 
   updateClockUI(currentMs, totalMs) {
@@ -95,8 +113,8 @@ export class DebugDock {
   }
 
   updatePreviewButtons(isPreviewMode, isPlaying) {
-    this.el.modeSmtcBtn.classList.toggle("active", !isPreviewMode);
-    this.el.modePreviewBtn.classList.toggle("active", isPreviewMode);
+    this.el.sourceSelect.value = isPreviewMode ? "preview" : "smtc";
+    this.el.smtcControls.hidden = isPreviewMode;
     this.el.previewControls.hidden = !isPreviewMode;
     this.el.playPauseLabel.textContent = isPlaying ? "暂停" : "播放";
     this.el.playPauseIcon.innerHTML = isPlaying
@@ -114,17 +132,15 @@ export class DebugDock {
   }
 
   bindEvents(h) {
-    this.el.modeSmtcBtn.addEventListener("click", () => this.onModeChange(false));
-    this.el.modePreviewBtn.addEventListener("click", () => this.onModeChange(true));
+    this.el.sourceSelect.addEventListener("change", () => {
+      this.onModeChange(this.el.sourceSelect.value === "preview");
+    });
     this.el.playPauseBtn.addEventListener("click", h.onTogglePreviewPlay);
     this.el.nextBtn.addEventListener("click", h.onPreviewNext);
 
-    this.el.modeButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this.stage.sceneMode = btn.dataset.mode;
-        this.el.modeButtons.forEach((b) => b.classList.toggle("active", b === btn));
-        h.onSceneModeChanged();
-      });
+    this.el.layoutSelect.addEventListener("change", () => {
+      this.theme.applyLayout(this.el.layoutSelect.value);
+      h.onSceneModeChanged();
     });
 
     this.el.seekBackBtn.addEventListener("click", () => this.onSeek(this.clock.getEstimatedMs() - 5000));
@@ -135,15 +151,31 @@ export class DebugDock {
     });
     this.el.seekRange.addEventListener("change", () => {
       this.isDraggingSeek = false;
+    this.flashTimer = null;
       this.onSeek(Number(this.el.seekRange.value) * 1000);
     });
 
-    this.el.offsetMinusBtn.addEventListener("click", () => { this.clock.offsetMs -= 100; this.updateOffsetUI(); });
-    this.el.offsetPlusBtn.addEventListener("click", () => { this.clock.offsetMs += 100; this.updateOffsetUI(); });
-    this.el.offsetResetBtn.addEventListener("click", () => { this.clock.offsetMs = 0; this.updateOffsetUI(); });
+    this.el.offsetMinusBtn.addEventListener("click", () => {
+      this.clock.setOffsetMs(this.clock.offsetMs - 100);
+      this.updateOffsetUI();
+    });
+    this.el.offsetPlusBtn.addEventListener("click", () => {
+      this.clock.setOffsetMs(this.clock.offsetMs + 100);
+      this.updateOffsetUI();
+    });
+    this.el.offsetResetBtn.addEventListener("click", () => {
+      this.clock.setOffsetMs(0);
+      this.updateOffsetUI();
+    });
 
-    this.el.fontSelect.addEventListener("change", () => this.theme.applyFont(this.el.fontSelect.value));
-    this.el.importFontBtn.addEventListener("click", () => this.el.fontFileInput.click());
+    this.el.fontSelect.addEventListener("change", () => {
+      if (this.el.fontSelect.value === "__import__") {
+        this.el.fontSelect.value = this.theme.fontPreset;
+        this.el.fontFileInput.click();
+        return;
+      }
+      this.theme.applyFont(this.el.fontSelect.value);
+    });
     this.el.fontFileInput.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -162,10 +194,61 @@ export class DebugDock {
       this.theme.applyAnimation(this.el.animSelect.value);
       h.onSceneModeChanged();
     });
+    this.el.ambienceSelect.addEventListener("change", () => {
+      this.theme.applyAmbience(this.el.ambienceSelect.value);
+    });
+    this.el.paletteSelect.addEventListener("change", () => {
+      if (this.el.paletteSelect.value === "__pick__") {
+        this.el.paletteSelect.value = this.theme.paletteKey;
+        this.el.paletteColorInput.click();
+        return;
+      }
+      this.theme.applyPalette(this.el.paletteSelect.value);
+    });
+    this.el.paletteColorInput.addEventListener("input", () => {
+      this.theme.applyPalette("custom", this.el.paletteColorInput.value, false);
+    });
+    this.el.paletteColorInput.addEventListener("change", () => {
+      this.theme.applyPalette("custom", this.el.paletteColorInput.value, true);
+    });
     this.el.seasonSelect.addEventListener("change", () => this.theme.setSeason(this.el.seasonSelect.value));
-    this.el.contrastBtn.addEventListener("click", () => this.theme.cycleContrast());
+    this.el.contrastSelect.addEventListener("change", () => this.theme.setContrast(this.el.contrastSelect.value));
     this.el.fontDownBtn.addEventListener("click", () => this.theme.adjustScale(-0.1));
     this.el.fontUpBtn.addEventListener("click", () => this.theme.adjustScale(0.1));
+
+    this.el.wallpaperSelect.addEventListener("change", async () => {
+      const val = this.el.wallpaperSelect.value;
+      if (val === "__pick__") {
+        this.theme.syncWallpaperUI();
+        this.el.wallpaperInput.click();
+      } else if (val === "__clear__") {
+        try {
+          await this.theme.clearWallpaper();
+          this.flashStatus("已清除壁纸并恢复透明", h.onRefreshStatus);
+        } catch (err) {
+          this.log(`clear wallpaper failed: ${err}`);
+        }
+      } else if (val.startsWith("sim:")) {
+        await this.theme.setSimBackdrop(val.slice(4));
+      } else if (val === "transparent") {
+        if (this.theme.isBrowserPreview) await this.theme.setSimBackdrop("");
+        else await this.theme.setWallpaperEnabled(false);
+      } else {
+        await this.theme.setWallpaperEnabled(val === "pinned");
+      }
+    });
+    this.el.wallpaperInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        await this.theme.saveWallpaper(file);
+        this.flashStatus("已固定壁纸并贴底显示", h.onRefreshStatus);
+      } catch (err) {
+        this.log(`wallpaper save failed: ${err}`);
+      } finally {
+        this.el.wallpaperInput.value = "";
+      }
+    });
 
     this.el.refetchBtn.addEventListener("click", async () => {
       if (!this.invoke) return;
@@ -185,29 +268,6 @@ export class DebugDock {
         if (label) this.flashStatus(`已切至 ${label}`, h.onRefreshStatus);
       } catch {
         this.flashStatus("切屏失败", h.onRefreshStatus);
-      }
-    });
-
-    this.el.uploadBtn.addEventListener("click", () => this.el.wallpaperInput.click());
-    this.el.wallpaperInput.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        await this.theme.saveWallpaper(file);
-        this.flashStatus("已固定壁纸（重启自动保留）", h.onRefreshStatus);
-      } catch (err) {
-        this.log(`wallpaper save failed: ${err}`);
-      } finally {
-        this.el.wallpaperInput.value = "";
-      }
-    });
-
-    this.el.clearWallpaperBtn.addEventListener("click", async () => {
-      try {
-        await this.theme.clearWallpaper();
-        this.flashStatus("已恢复透明模式", h.onRefreshStatus);
-      } catch (err) {
-        this.log(`clear wallpaper failed: ${err}`);
       }
     });
 
@@ -253,6 +313,7 @@ export class DebugDock {
       if (e.key === "h" || e.key === "H") toggleUI();
       else if (e.code === "Space" && h.isPreviewMode()) { e.preventDefault(); h.onTogglePreviewPlay(); }
       else if (e.key === "ArrowRight" && h.isPreviewMode()) h.onPreviewNext();
+      else if (e.key === "ArrowLeft" && h.isPreviewMode() && h.onPreviewPrev) h.onPreviewPrev();
     });
   }
 }

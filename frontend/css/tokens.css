@@ -16,16 +16,28 @@
 
 :root {
   --text-main: #FFFFFF;
-  --text-sakura: #F9D6DB;
-  --text-ice: #A0D8E8;
-  --text-unsung: rgba(255, 249, 252, 0.76);
+  --text-accent: #F9D6DB;
+  --text-secondary: #A0D8E8;
+  --text-unsung: rgba(255, 249, 252, 0.72);
+  --text-trans: #FFF5FA;
+  --text-meta: #F4F8FF;
+  --seal-color: #E06B58;
+
+  --halo-rgb: 10, 20, 52;
+  --stroke-rgb: 12, 24, 62;
+  --scrim-rgb: 14, 26, 62;
+  --glow-rgb: 255, 232, 242;
+  --glow-alt-rgb: 160, 216, 232;
+  --decor-rgb: 255, 249, 251;
+
   --scrim-alpha: 0.46;
+  --scrim-scale: 1;
   --stroke-width: 0.55px;
-  --stroke-color: rgba(12, 24, 62, 0.62);
+  --stroke-color: rgba(var(--stroke-rgb), 0.62);
   --lyric-shadow:
-    drop-shadow(0 0 1.5px rgba(10, 20, 52, 0.96))
-    drop-shadow(0 1px 3.5px rgba(10, 20, 52, 0.94))
-    drop-shadow(0 3px 14px rgba(12, 24, 62, 0.85));
+    drop-shadow(0 0 1.5px rgba(var(--halo-rgb), 0.96))
+    drop-shadow(0 1px 3.5px rgba(var(--halo-rgb), 0.94))
+    drop-shadow(0 3px 14px rgba(var(--scrim-rgb), 0.85));
   --lyric-scale: 1;
   --font-weight-lyric: 300;
   --glass-text: #223866;
@@ -33,31 +45,53 @@
   --font-sans: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
 }
 
+body[data-polarity="dark"] {
+  --scrim-scale: 0.78;
+}
+
 body.contrast-soft {
   --scrim-alpha: 0.14;
   --stroke-width: 0px;
   --stroke-color: transparent;
   --lyric-shadow:
-    drop-shadow(0 1px 6px rgba(14, 28, 68, 0.78))
-    drop-shadow(0 0 16px rgba(249, 214, 219, 0.45));
+    drop-shadow(0 1px 6px rgba(var(--halo-rgb), 0.78))
+    drop-shadow(0 0 16px rgba(var(--glow-rgb), 0.45));
 }
 
 body.contrast-clear {
   --scrim-alpha: 0.46;
   --stroke-width: 0.55px;
-  --stroke-color: rgba(12, 24, 62, 0.62);
+  --stroke-color: rgba(var(--stroke-rgb), 0.62);
   --lyric-shadow:
-    drop-shadow(0 0 1.5px rgba(10, 20, 52, 0.96))
-    drop-shadow(0 1px 3.5px rgba(10, 20, 52, 0.94))
-    drop-shadow(0 3px 14px rgba(12, 24, 62, 0.85));
+    drop-shadow(0 0 1.5px rgba(var(--halo-rgb), 0.96))
+    drop-shadow(0 1px 3.5px rgba(var(--halo-rgb), 0.94))
+    drop-shadow(0 3px 14px rgba(var(--scrim-rgb), 0.85));
 }
 
 body.contrast-high {
   --scrim-alpha: 0.68;
   --stroke-width: 0.85px;
-  --stroke-color: rgba(8, 16, 42, 0.82);
+  --stroke-color: rgba(var(--stroke-rgb), 0.82);
   --lyric-shadow:
-    drop-shadow(0 0 2px rgba(8, 16, 42, 1))
-    drop-shadow(0 1px 5px rgba(8, 16, 42, 0.98))
-    drop-shadow(0 4px 18px rgba(8, 16, 42, 0.92));
+    drop-shadow(0 0 2px rgba(var(--halo-rgb), 1))
+    drop-shadow(0 1px 5px rgba(var(--halo-rgb), 0.98))
+    drop-shadow(0 4px 18px rgba(var(--scrim-rgb), 0.92));
+}
+
+body[data-polarity="dark"].contrast-clear {
+  --stroke-width: 0.35px;
+  --stroke-color: rgba(var(--stroke-rgb), 0.52);
+  --lyric-shadow:
+    drop-shadow(0 0 2px rgba(var(--halo-rgb), 0.92))
+    drop-shadow(0 1px 8px rgba(var(--halo-rgb), 0.85))
+    drop-shadow(0 2px 16px rgba(var(--scrim-rgb), 0.68));
+}
+
+body[data-polarity="dark"].contrast-high {
+  --stroke-width: 0.55px;
+  --stroke-color: rgba(var(--stroke-rgb), 0.78);
+  --lyric-shadow:
+    drop-shadow(0 0 2px rgba(var(--halo-rgb), 1))
+    drop-shadow(0 1px 8px rgba(var(--halo-rgb), 0.96))
+    drop-shadow(0 3px 18px rgba(var(--scrim-rgb), 0.86));
 }

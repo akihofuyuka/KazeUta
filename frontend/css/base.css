@@ -67,6 +67,17 @@ body.has-custom-wallpaper .atmosphere-overlay {
   transition: opacity 0.85s ease;
 }
 
+#ambienceCanvas {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  transition: opacity 0.85s ease;
+}
+
 .mv-stage {
   position: fixed;
   inset: 0;
@@ -83,9 +94,32 @@ body.preview-mode:not(.click-through) .mv-stage {
 
 body.playback-idle .mv-stage,
 body.playback-idle #ambientCanvas,
+body.playback-idle #ambienceCanvas,
 body.lyrics-hidden .mv-stage,
-body.lyrics-hidden #ambientCanvas {
+body.lyrics-hidden #ambientCanvas,
+body.lyrics-hidden #ambienceCanvas {
   opacity: 0;
+}
+
+/* 仅网页预览模式生效（无 __TAURI__），不影响桌面端真透明背景 */
+body.browser-preview .tauri-only {
+  display: none;
+}
+
+body.browser-preview[data-sim-bg="night"]:not(.has-custom-wallpaper) {
+  background: linear-gradient(150deg, #0f1b33 0%, #1a2d4f 52%, #24385c 100%) !important;
+}
+
+body.browser-preview[data-sim-bg="sky"]:not(.has-custom-wallpaper) {
+  background: linear-gradient(160deg, #cfdce5 0%, #e4ecee 52%, #f1efe8 100%) !important;
+}
+
+body.browser-preview[data-sim-bg="washi"]:not(.has-custom-wallpaper) {
+  background: linear-gradient(145deg, #f6f2ea 0%, #ede6d9 58%, #e3dacb 100%) !important;
+}
+
+body.browser-preview[data-sim-bg="alpha"]:not(.has-custom-wallpaper) {
+  background: repeating-conic-gradient(#d8dce2 0% 25%, #f2f4f7 0% 50%) 50% / 20px 20px !important;
 }
 
 @keyframes wallpaper-breathe {

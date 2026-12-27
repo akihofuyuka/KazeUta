@@ -1,5 +1,7 @@
 import { AssetStore, Prefs } from "./storage.js";
 import { detectCurrentSeason, SEASON_LABELS } from "./particles.js";
+import { PALETTE_PRESETS, normalizeHex, resolvePalette, applyPaletteToDocument } from "./palettes.js";
+import { AMBIENCE_MODES } from "./ambience/index.js";
 
 const FONT_PRESETS = {
   "source-han": {
@@ -28,27 +30,72 @@ const FONT_PRESETS = {
   },
 };
 
-const ANIM_PRESETS = ["hop", "float", "slide", "bloom"];
+const LAYOUT_PRESETS = ["auto", "scene-center", "scene-a", "scene-b", "scene-c", "scene-d"];
+const ANIM_PRESETS = ["auto", "hop", "float", "slide", "bloom"];
 const CONTRAST_ORDER = ["clear", "high", "soft"];
-const CONTRAST_LABELS = { clear: "清晰", high: "高对比", soft: "通透" };
+
+const SIM_BACKDROPS = ["night", "sky", "washi", "alpha"];
 
 export class ThemeController {
-  constructor({ particles, invoke, log, wallpaperImg, clearWallpaperBtn, customFontOption, fontSelect, animSelect, seasonSelect, seasonAutoOption, contrastBtn }) {
+  constructor({
+    stage,
+    particles,
+    ambience,
+    invoke,
+    log,
+    isBrowserPreview = false,
+    wallpaperImg,
+    wallpaperSelect,
+    browserBackdropGroup,
+    pinnedWallpaperOption,
+    clearWallpaperOption,
+    customFontOption,
+    fontSelect,
+    layoutSelect,
+    animSelect,
+    ambienceSelect,
+    paletteSelect,
+    customPaletteOption,
+    paletteColorInput,
+    seasonSelect,
+    seasonAutoOption,
+    contrastSelect,
+  }) {
+    this.stage = stage;
     this.particles = particles;
+    this.ambience = ambience;
     this.invoke = invoke;
     this.log = log;
+    this.isBrowserPreview = Boolean(isBrowserPreview);
     this.el = {
       wallpaperImg,
-      clearWallpaperBtn,
+      wallpaperSelect,
+      browserBackdropGroup,
+      pinnedWallpaperOption,
+      clearWallpaperOption,
       customFontOption,
       fontSelect,
+      layoutSelect,
       animSelect,
+      ambienceSelect,
+      paletteSelect,
+      customPaletteOption,
+      paletteColorInput,
       seasonSelect,
       seasonAutoOption,
-      contrastBtn,
+      contrastSelect,
     };
     this.wallpaperUrl = null;
-    this.animPreset = "hop";
+    this.hasStoredWallpaper = false;
+    this.wallpaperEnabled = false;
+    this.simBackdrop = SIM_BACKDROPS.includes(Prefs.get("kazeuta_sim_bg", "night"))
+      ? Prefs.get("kazeuta_sim_bg", "night")
+      : "night";
+    this.fontPreset = "source-han";
+    this.animPreset = "auto";
+    this.ambienceMode = "auto";
+    this.paletteKey = "frost";
+    this.customPaletteHex = normalizeHex(Prefs.get("kazeuta_palette_custom", "#FFFFFF"), "#FFFFFF");
     this.contrastMode = CONTRAST_ORDER.includes(Prefs.get("kazeuta_contrast", "clear"))
       ? Prefs.get("kazeuta_contrast", "clear")
       : "clear";
@@ -58,8 +105,11 @@ export class ThemeController {
 
   async init() {
     this.applyReadability();
-    this.applyAnimation(Prefs.get("kazeuta_anim", "hop"));
+    this.applyLayout(Prefs.get("kazeuta_layout", "auto"));
+    this.applyAnimation(Prefs.get("kazeuta_anim", "auto"));
     this.initSeason();
+    this.applyPalette(Prefs.get("kazeuta_palette", "frost"), this.customPaletteHex);
+    this.applyAmbience(Prefs.get("kazeuta_ambience", "auto"));
     await this.initFonts();
     await this.initWallpaper();
   }
@@ -68,11 +118,11 @@ export class ThemeController {
     document.body.classList.remove("contrast-clear", "contrast-high", "contrast-soft");
     document.body.classList.add(`contrast-${this.contrastMode}`);
     document.documentElement.style.setProperty("--lyric-scale", this.lyricScale.toFixed(2));
-    this.el.contrastBtn.textContent = `清晰度: ${CONTRAST_LABELS[this.contrastMode]}`;
+    this.el.contrastSelect.value = this.contrastMode;
   }
 
-  cycleContrast() {
-    this.contrastMode = CONTRAST_ORDER[(CONTRAST_ORDER.indexOf(this.contrastMode) + 1) % CONTRAST_ORDER.length];
+  setContrast(mode) {
+    this.contrastMode = CONTRAST_ORDER.includes(mode) ? mode : "clear";
     Prefs.set("kazeuta_contrast", this.contrastMode);
     this.applyReadability();
   }
@@ -83,9 +133,17 @@ export class ThemeController {
     this.applyReadability();
   }
 
+  applyLayout(mode) {
+    const resolved = LAYOUT_PRESETS.includes(mode) ? mode : "auto";
+    this.stage.sceneMode = resolved;
+    this.el.layoutSelect.value = resolved;
+    Prefs.set("kazeuta_layout", resolved);
+  }
+
   applyAnimation(key) {
-    this.animPreset = ANIM_PRESETS.includes(key) ? key : "hop";
-    document.body.dataset.anim = this.animPreset;
+    this.animPreset = ANIM_PRESETS.includes(key) ? key : "auto";
+    this.stage.animMode = this.animPreset;
+    document.body.dataset.anim = this.animPreset === "auto" ? "hop" : this.animPreset;
     this.el.animSelect.value = this.animPreset;
     Prefs.set("kazeuta_anim", this.animPreset);
   }
@@ -100,6 +158,38 @@ export class ThemeController {
   setSeason(mode) {
     Prefs.set("kazeuta_season", mode);
     this.particles.setMode(mode);
+    this.ambience.setSeason(this.particles.getActiveSeason());
+  }
+
+  applyAmbience(mode) {
+    const resolved = AMBIENCE_MODES.includes(mode) ? mode : "auto";
+    this.ambienceMode = resolved;
+    this.el.ambienceSelect.value = resolved;
+    Prefs.set("kazeuta_ambience", resolved);
+    this.ambience.setSeason(this.particles.getActiveSeason());
+    this.ambience.setMode(resolved);
+  }
+
+  applyPalette(key, customHex = this.customPaletteHex, persist = true) {
+    const safeHex = normalizeHex(customHex, "#FFFFFF");
+    const resolvedKey = key === "custom" ? "custom" : PALETTE_PRESETS[key] ? key : "frost";
+    this.paletteKey = resolvedKey;
+    this.customPaletteHex = safeHex;
+
+    this.el.paletteColorInput.value = safeHex;
+    const hasCustom = resolvedKey === "custom" || Boolean(Prefs.get("kazeuta_palette_custom", ""));
+    this.el.customPaletteOption.hidden = !hasCustom;
+    this.el.customPaletteOption.textContent = `配色: 自定义 ${safeHex}`;
+    this.el.paletteSelect.value = resolvedKey;
+
+    const palette = resolvePalette(resolvedKey, safeHex);
+    applyPaletteToDocument(palette);
+    this.ambience.setPalette(palette);
+
+    if (persist) {
+      Prefs.set("kazeuta_palette", resolvedKey);
+      if (resolvedKey === "custom") Prefs.set("kazeuta_palette_custom", safeHex);
+    }
   }
 
   async registerCustomFont(name, buffer) {
@@ -113,6 +203,7 @@ export class ThemeController {
   applyFont(key) {
     const resolved = FONT_PRESETS[key] ? key : "source-han";
     const preset = FONT_PRESETS[resolved];
+    this.fontPreset = resolved;
     document.documentElement.style.setProperty("--font-serif", preset.family);
     document.documentElement.style.setProperty("--font-weight-lyric", String(preset.weight));
     this.el.fontSelect.value = resolved;
@@ -141,12 +232,46 @@ export class ThemeController {
     this.applyFont("custom");
   }
 
+  syncWallpaperUI() {
+    this.el.pinnedWallpaperOption.hidden = !this.hasStoredWallpaper;
+    this.el.clearWallpaperOption.hidden = !this.hasStoredWallpaper;
+    this.el.browserBackdropGroup.hidden = !this.isBrowserPreview;
+    if (this.wallpaperEnabled) {
+      this.el.wallpaperSelect.value = "pinned";
+    } else if (this.isBrowserPreview && this.simBackdrop) {
+      this.el.wallpaperSelect.value = `sim:${this.simBackdrop}`;
+    } else {
+      this.el.wallpaperSelect.value = "transparent";
+    }
+  }
+
+  async setSimBackdrop(key) {
+    if (!this.isBrowserPreview) return;
+    if (!key) {
+      this.simBackdrop = "";
+      delete document.body.dataset.simBg;
+      Prefs.set("kazeuta_sim_bg", "");
+    } else {
+      const resolved = SIM_BACKDROPS.includes(key) ? key : "night";
+      this.simBackdrop = resolved;
+      document.body.dataset.simBg = resolved;
+      Prefs.set("kazeuta_sim_bg", resolved);
+    }
+    if (this.wallpaperEnabled) {
+      await this.setWallpaperEnabled(false);
+    } else {
+      this.syncWallpaperUI();
+    }
+  }
+
   applyWallpaperBlob(blob) {
     if (this.wallpaperUrl) URL.revokeObjectURL(this.wallpaperUrl);
     this.wallpaperUrl = URL.createObjectURL(blob);
     this.el.wallpaperImg.style.backgroundImage = `url("${this.wallpaperUrl}")`;
+    this.hasStoredWallpaper = true;
+    this.wallpaperEnabled = true;
     document.body.classList.add("has-custom-wallpaper");
-    this.el.clearWallpaperBtn.hidden = false;
+    this.syncWallpaperUI();
   }
 
   async saveWallpaper(file) {
@@ -156,29 +281,61 @@ export class ThemeController {
     if (this.invoke) await this.invoke("set_always_on_top", { enabled: false });
   }
 
+  async setWallpaperEnabled(enabled) {
+    if (enabled) {
+      if (!this.wallpaperUrl) {
+        const stored = await AssetStore.get("custom_wallpaper");
+        if (!stored?.blob) return false;
+        this.applyWallpaperBlob(stored.blob);
+      } else {
+        this.wallpaperEnabled = true;
+        document.body.classList.add("has-custom-wallpaper");
+        this.syncWallpaperUI();
+      }
+      Prefs.set("kazeuta_wallpaper_enabled", "1");
+      if (this.invoke) await this.invoke("set_always_on_top", { enabled: false });
+      return true;
+    }
+
+    this.wallpaperEnabled = false;
+    document.body.classList.remove("has-custom-wallpaper");
+    this.syncWallpaperUI();
+    Prefs.set("kazeuta_wallpaper_enabled", "0");
+    if (this.invoke) await this.invoke("set_always_on_top", { enabled: true });
+    return true;
+  }
+
   async clearWallpaper() {
     if (this.wallpaperUrl) {
       URL.revokeObjectURL(this.wallpaperUrl);
       this.wallpaperUrl = null;
     }
     this.el.wallpaperImg.style.backgroundImage = "";
+    this.hasStoredWallpaper = false;
+    this.wallpaperEnabled = false;
     document.body.classList.remove("has-custom-wallpaper");
-    this.el.clearWallpaperBtn.hidden = true;
+    this.syncWallpaperUI();
     Prefs.set("kazeuta_wallpaper_enabled", "0");
     await AssetStore.remove("custom_wallpaper");
     if (this.invoke) await this.invoke("set_always_on_top", { enabled: true });
   }
 
   async initWallpaper() {
-    if (Prefs.get("kazeuta_wallpaper_enabled", "0") !== "1") return;
+    if (this.isBrowserPreview && this.simBackdrop) {
+      document.body.dataset.simBg = this.simBackdrop;
+    }
     try {
       const stored = await AssetStore.get("custom_wallpaper");
-      if (stored?.blob) {
+      this.hasStoredWallpaper = Boolean(stored?.blob);
+      if (stored?.blob && Prefs.get("kazeuta_wallpaper_enabled", "0") === "1") {
         this.applyWallpaperBlob(stored.blob);
         if (this.invoke) await this.invoke("set_always_on_top", { enabled: false });
+      } else {
+        this.syncWallpaperUI();
       }
     } catch (err) {
       this.log(`restore wallpaper failed: ${err}`);
+      this.syncWallpaperUI();
     }
   }
 }

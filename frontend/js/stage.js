@@ -65,12 +65,13 @@ function splitYrcWordsForStagger(words) {
     : [words, []];
 }
 
-/** 数据驱动的四方位分镜配置表 */
+/** 数据驱动的五分镜配置表 */
 const SCENE_SLOTS = {
   "scene-a": {
     elId: "sceneA",
     transId: "sceneATrans",
     metaId: "sceneAMeta",
+    align: "left",
     anchor: { x: 0.24, y: 0.24 },
     renderText(item, hasYrc, registry) {
       const box = document.getElementById("sceneAText");
@@ -82,6 +83,7 @@ const SCENE_SLOTS = {
     elId: "sceneB",
     transId: "sceneBTrans",
     metaId: "sceneBMeta",
+    align: "right",
     anchor: { x: 0.85, y: 0.26 },
     renderText(item, hasYrc, registry) {
       const box = document.getElementById("sceneBText");
@@ -100,6 +102,7 @@ const SCENE_SLOTS = {
     elId: "sceneC",
     transId: "sceneCTrans",
     metaId: "sceneCMeta",
+    align: "center",
     anchor: { x: 0.50, y: 0.18 },
     renderText(item, hasYrc, registry) {
       const box = document.getElementById("sceneCText");
@@ -112,6 +115,8 @@ const SCENE_SLOTS = {
     elId: "sceneD",
     transId: "sceneDTrans",
     metaId: "sceneDMeta",
+    textSelector: ".stagger-line",
+    align: "left",
     anchor: { x: 0.22, y: 0.34 },
     renderText(item, hasYrc, registry) {
       const box1 = document.getElementById("sceneDLine1");
@@ -127,19 +132,39 @@ const SCENE_SLOTS = {
       }
     },
   },
+  "scene-center": {
+    elId: "sceneCenter",
+    transId: "sceneCenterTrans",
+    metaId: "sceneCenterMeta",
+    textSelector: ".center-lyric",
+    align: "center",
+    anchor: { x: 0.50, y: 0.48 },
+    renderText(item, hasYrc, registry) {
+      const box = document.getElementById("sceneCenterText");
+      if (hasYrc) populateYrcWords(box, item.words, registry);
+      else populateChars(box, item.text);
+    },
+  },
 };
 
+const AUTO_SCENE_ORDER = ["scene-a", "scene-b", "scene-c", "scene-d", "scene-center"];
 const SCENE_ORDER = Object.keys(SCENE_SLOTS);
+const ANIM_ORDER = ["hop", "float", "slide", "bloom"];
+const pickRandom = (list) => list[Math.floor(Math.random() * list.length)];
 
 export class LyricStage {
   constructor(particles) {
     this.particles = particles;
     this.sceneMode = "auto";
+    this.animMode = "auto";
     this.currentSceneKey = "scene-a";
     this.activeWordEls = [];
     this.switchTimer = null;
+    this.boundsRafId = null;
     this.isTransitioning = false;
     this.showingIntroCard = false;
+    this.onLineRendered = null;
+    this.onBoundsUpdated = null;
 
     this.slotRefs = Object.fromEntries(
       SCENE_ORDER.map((key) => {
@@ -157,17 +182,99 @@ export class LyricStage {
     );
   }
 
-  resolveSceneKey(index, text = "") {
+  resolveAnimKey() {
+    if (this.animMode !== "auto") return this.animMode;
+    return pickRandom(ANIM_ORDER);
+  }
+
+  resolveSceneKey(_index, text = "") {
     if (this.sceneMode !== "auto") return this.sceneMode;
-    const candidate = SCENE_ORDER[Math.abs(index) % SCENE_ORDER.length];
-    if (candidate === "scene-b" && isPureLatin(text)) {
-      return this.currentSceneKey === "scene-d" ? "scene-c" : "scene-d";
+    const pool = isPureLatin(text)
+      ? AUTO_SCENE_ORDER.filter((key) => key !== "scene-b")
+      : AUTO_SCENE_ORDER;
+    return pickRandom(pool);
+  }
+
+  measureActiveBounds() {
+    const ref = this.slotRefs[this.currentSceneKey];
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 720;
+    const isVertical = this.currentSceneKey === "scene-b";
+    const align = ref?.align || "center";
+
+    const fallbackBounds = (anchorX, anchorY) => {
+      const cx = anchorX * w;
+      const cy = anchorY * h;
+      const halfW = isVertical ? 48 : Math.min(240, w * 0.24);
+      const halfH = isVertical ? 148 : 56;
+      return {
+        cx,
+        cy,
+        left: cx - halfW,
+        right: cx + halfW,
+        top: cy - halfH,
+        bottom: cy + halfH,
+        width: halfW * 2,
+        height: halfH * 2,
+        halfW,
+        halfH,
+        isVertical,
+        align,
+        sceneKey: this.currentSceneKey,
+      };
+    };
+
+    if (!ref?.el) return fallbackBounds(0.5, 0.48);
+
+    const nodes = ref.textSelector
+      ? Array.from(ref.el.querySelectorAll(ref.textSelector))
+      : Array.from(ref.el.querySelectorAll(".lyric-line, .vertical-lyric, .wide-lyric, .center-lyric, .stagger-line"));
+    if (ref.trans && ref.trans.textContent?.trim()) nodes.push(ref.trans);
+    if (ref.meta && ref.meta.textContent?.trim()) nodes.push(ref.meta);
+
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+
+    for (const node of nodes) {
+      const r = node.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.left < left) left = r.left;
+      if (r.right > right) right = r.right;
+      if (r.top < top) top = r.top;
+      if (r.bottom > bottom) bottom = r.bottom;
     }
-    return candidate;
+
+    const width = right - left;
+    const height = bottom - top;
+    if (!Number.isFinite(width) || width < 10 || height < 10) {
+      return fallbackBounds(ref.anchor.x, ref.anchor.y);
+    }
+
+    return {
+      cx: left + width * 0.5,
+      cy: top + height * 0.5,
+      left,
+      right,
+      top,
+      bottom,
+      width,
+      height,
+      halfW: width * 0.5,
+      halfH: height * 0.5,
+      isVertical,
+      align,
+      sceneKey: this.currentSceneKey,
+    };
   }
 
   clearImmediately() {
     clearTimeout(this.switchTimer);
+    if (this.boundsRafId !== null) {
+      cancelAnimationFrame(this.boundsRafId);
+      this.boundsRafId = null;
+    }
     this.isTransitioning = false;
     this.showingIntroCard = false;
     this.activeWordEls = [];
@@ -195,6 +302,7 @@ export class LyricStage {
     ref.el.style.setProperty("--trans-delay", `${clampInt(lineDurMs * 0.05, 40, 110)}ms`);
     ref.el.style.setProperty("--trans-dur", `${clampInt(lineDurMs * 0.24, 280, 480)}ms`);
     ref.el.style.setProperty("--trans-step", `${clampInt((lineDurMs * 0.2) / Math.max(transCount, 1), 8, 22)}ms`);
+    ref.el.dataset.anim = this.resolveAnimKey(index);
     ref.el.classList.add(hasYrc ? "has-yrc" : "has-char-anim");
 
     ref.renderText(item, hasYrc, registry);
@@ -208,6 +316,21 @@ export class LyricStage {
     ref.el.classList.add("is-entering");
 
     if (this.particles) this.particles.spawnRipple(ref.anchor.x, ref.anchor.y);
+    if (this.onLineRendered) {
+      this.onLineRendered({
+        bounds: this.measureActiveBounds(),
+        lineIndex: index,
+        lineDurationMs: lineDurMs,
+        sceneKey,
+      });
+    }
+    if (this.onBoundsUpdated) {
+      if (this.boundsRafId !== null) cancelAnimationFrame(this.boundsRafId);
+      this.boundsRafId = requestAnimationFrame(() => {
+        this.boundsRafId = null;
+        this.onBoundsUpdated(this.measureActiveBounds());
+      });
+    }
   }
 
   transitionToLine(item, index, metaTag) {
