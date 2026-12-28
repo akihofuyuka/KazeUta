@@ -16,7 +16,7 @@ use smtc::SmtcSnapshot;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{menu::CheckMenuItem, AppHandle, Emitter, Manager, State, Wry};
+use tauri::{menu::CheckMenuItem, AppHandle, Emitter, State, WebviewWindowBuilder, Wry};
 use window::MonitorChoice;
 
 pub struct AppState {
@@ -157,9 +157,18 @@ fn main() {
             frontend_log
         ])
         .setup(move |app| {
-            let main_window = app
-                .get_webview_window("main")
-                .expect("main window must exist");
+            let window_config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .expect("main window config must exist")
+                .clone();
+            let mut builder = WebviewWindowBuilder::from_config(app.handle(), &window_config)?;
+            if let Some(webview_dir) = config::webview_data_dir() {
+                builder = builder.data_directory(webview_dir);
+            }
+            let main_window = builder.build()?;
             let monitors = main_window.available_monitors().unwrap_or_default();
             let primary = main_window.primary_monitor().ok().flatten();
             let primary_name = primary.as_ref().and_then(|m| m.name().cloned());
