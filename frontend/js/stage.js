@@ -23,14 +23,21 @@ const SLOT_CLASSES = [
   "has-char-anim",
   "is-fast",
 ];
-const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
 const CJK_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g;
-const LATIN_RE = /[A-Za-z]/;
+const LATIN_CHAR_RE = /[A-Za-z]/g;
 const LATIN_WORD_RE = /[A-Za-z0-9']+/g;
+const ENGLISH_WORD_RE = /[A-Za-z]+(?:'[A-Za-z]+)*/g;
 
 const clampInt = (val, min, max) => Math.max(min, Math.min(max, Math.round(val)));
 
-const isPureLatin = (text = "") => LATIN_RE.test(text) && !CJK_RE.test(text);
+function shouldSkipVertical(text = "") {
+  const latinChars = (text.match(LATIN_CHAR_RE) || []).length;
+  if (latinChars === 0) return false;
+  const cjkChars = (text.match(CJK_CHAR_RE) || []).length;
+  if (cjkChars === 0) return true;
+  const latinWords = (text.match(ENGLISH_WORD_RE) || []).length;
+  return latinWords >= 3 || (latinChars >= 8 && latinChars / (latinChars + cjkChars) >= 0.4);
+}
 
 function computeMinDwellMs(text = "", translation = "") {
   const cjkCount = (text.match(CJK_CHAR_RE) || []).length;
@@ -201,6 +208,7 @@ const SCENE_SLOTS = {
 };
 
 const AUTO_SCENE_ORDER = ["scene-a", "scene-b", "scene-c", "scene-d", "scene-center"];
+const getScenePool = (text = "") => (shouldSkipVertical(text) ? AUTO_SCENE_ORDER.filter((key) => key !== "scene-b") : AUTO_SCENE_ORDER);
 const SCENE_ORDER = Object.keys(SCENE_SLOTS);
 const ANIM_ORDER = ["hop", "float", "slide", "bloom"];
 const pickRandom = (list) => list[Math.floor(Math.random() * list.length)];
@@ -266,10 +274,7 @@ export class LyricStage {
 
   resolveSceneKey(_index, text = "") {
     if (this.sceneMode !== "auto") return this.sceneMode;
-    const pool = isPureLatin(text)
-      ? AUTO_SCENE_ORDER.filter((key) => key !== "scene-b")
-      : AUTO_SCENE_ORDER;
-    return pickRandom(pool);
+    return pickRandom(getScenePool(text));
   }
 
   clearSlotTimers(sceneKey) {
@@ -356,9 +361,7 @@ export class LyricStage {
   }
 
   pickNonConflictingScene(text, excludeKeys) {
-    const pool = isPureLatin(text)
-      ? AUTO_SCENE_ORDER.filter((key) => key !== "scene-b")
-      : AUTO_SCENE_ORDER;
+    const pool = getScenePool(text);
     const blocked = new Set();
     for (const key of excludeKeys) {
       for (const conflict of SCENE_CONFLICTS[key] || [key]) {

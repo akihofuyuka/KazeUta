@@ -19,7 +19,7 @@
 ## 備考
 
 - Windows 10/11（WebView2 Runtime）が必要です。
-- 一部のプレイヤーが再生位置を SMTC に送信しない場合、途中シーク時にズレることがあります。デバッグバーで位置・オフセットを調整してください。
+- NetEase Cloud Music 3.x 標準版は再生位置を SMTC に送信しません。シークや途中起動での自動同期には、[BetterNCM](https://github.com/std-microblock/BetterNCM-Installer/releases/latest)（または `BetterNCMII.dll` を `msimg32.dll` にリネームしてインストール先へ配置）と [InfLink-rs](https://github.com/apoint123/inflink-rs/releases/latest) プラグイン（プラグインストアまたは `C:\betterncm\plugins` に配置）を導入し、クライアントを再起動してください。未導入時もデバッグバーで手動調整できます。
 
 <details>
 <summary>開発・ビルド</summary>

@@ -19,7 +19,7 @@
 ## 说明
 
 - 需 Windows 10/11（自带 WebView2 Runtime）。
-- 原版网易云 3.x 部分版本不向系统上报精确进度，中途拖进度若对不上，可在调试栏手动校准或配合 SMTC 时间轴插件使用。
+- 原版网易云 3.x 默认不向系统上报精确进度。如需拖进度条或半途启动自动同步，安装 [BetterNCM](https://github.com/std-microblock/BetterNCM-Installer/releases/latest)（或把 `BetterNCMII.dll` 改名为 `msimg32.dll` 放进网易云安装目录），再安装 [InfLink-rs](https://github.com/apoint123/inflink-rs/releases/latest) 插件（在插件商店安装或放入 `C:\betterncm\plugins`）并重启网易云即可；不装插件也可在调试栏手动校准进度或偏移。
 
 <details>
 <summary>开发与构建</summary>

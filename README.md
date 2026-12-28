@@ -19,7 +19,7 @@ Minimalist, transparent, click-through Windows desktop MV lyric overlay for NetE
 ## Notes
 
 - Requires Windows 10/11 (WebView2 Runtime).
-- Some players (e.g. stock NetEase Cloud Music 3.x without a timeline plugin) do not report playback timestamps to Windows SMTC; adjust via the debug dock scrubber or offset if needed.
+- Stock NetEase Cloud Music 3.x does not report playback timestamps to Windows SMTC. For seek and mid-song sync, install [BetterNCM](https://github.com/std-microblock/BetterNCM-Installer/releases/latest) (or copy `BetterNCMII.dll` as `msimg32.dll` into the CloudMusic folder) and add the [InfLink-rs](https://github.com/apoint123/inflink-rs/releases/latest) plugin (via BetterNCM Plugin Market or `C:\betterncm\plugins`), then restart NetEase Cloud Music. Without it, you can still calibrate via the debug dock scrubber/offset.
 
 <details>
 <summary>Development & Build</summary>
