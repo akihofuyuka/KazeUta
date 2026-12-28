@@ -1,6 +1,6 @@
 [package]
 name = "KazeUta"
-version = "2026.12.28"
+version = "2026.1228.1"
 edition = "2021"
 description = "KazeUta — Minimalist transparent Windows desktop MV lyric overlay powered by Tauri v2, Windows SMTC, and YRC lyrics."
 

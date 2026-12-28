@@ -26,6 +26,10 @@ let previewLyrics = [
   { text: "揺れる二人の影、重なったままで", tag: "JAPANESE MV", translation: "摇曳的二人身影，就这样重叠着" },
   { text: "風に乗せて届く声、季節を越えて", tag: "KAZEUTA · MV", translation: "乘风而来的声音，跨越四季" },
   { text: "花びらが舞う空に、君の声を聴いた", tag: "SAKURA BREEZE", translation: "在花瓣飞舞的天空下，听见了你的声音" },
+  { text: "走って", tag: "FAST CHORUS", translation: "奔跑着", durationMs: 800 },
+  { text: "止まらない", tag: "FAST CHORUS", translation: "停不下来", durationMs: 850 },
+  { text: "今すぐ会いたい", tag: "FAST CHORUS", translation: "现在就想见你", durationMs: 950 },
+  { text: "君のもとへ", tag: "FAST CHORUS", translation: "奔向你的身旁", durationMs: 900 },
   { text: "水晶折射出微光，照亮整片蔚蓝", tag: "CRYSTAL PIANO", translation: "" },
   { text: "Shadows drift across the quiet afternoon", tag: "AFTERNOON LIGHT", translation: "光影静静掠过午后窗台" },
   { text: "遠くまで響く、約束のメロディ", tag: "FINALE", translation: "回响在远方的，约定旋律" },
@@ -44,6 +48,7 @@ let previewIdx = 0;
 let previewPlaying = true;
 let previewTimer = null;
 let previewLineStartedAt = performance.now();
+let previewLineDurationMs = 5000;
 const PREVIEW_LINE_DURATION_MS = 5000;
 
 let lyricData = { trackKey: "", format: "none", lines: [] };
@@ -104,32 +109,40 @@ function onLyricsEvent(payload) {
   updateStatus();
 }
 
+function makePreviewLine(item) {
+  const dur = item.durationMs || PREVIEW_LINE_DURATION_MS;
+  return { ...item, startMs: 0, endMs: dur };
+}
+
 function stepPreview(delta = 1, resetTimer = true) {
   previewIdx = (previewIdx + delta + previewLyrics.length) % previewLyrics.length;
-  previewLineStartedAt = performance.now();
   const item = previewLyrics[previewIdx];
-  stage.transitionToLine(item, previewIdx, item.tag);
+  previewLineStartedAt = performance.now();
+  previewLineDurationMs = item.durationMs || PREVIEW_LINE_DURATION_MS;
+  stage.transitionToLine(makePreviewLine(item), previewIdx, item.tag);
   if (resetTimer) startPreviewLoop();
 }
 
 function startPreviewLoop() {
-  clearInterval(previewTimer);
+  clearTimeout(previewTimer);
   if (!isPreviewMode || !previewPlaying) return;
-  previewTimer = setInterval(() => stepPreview(1, false), PREVIEW_LINE_DURATION_MS);
+  previewTimer = setTimeout(() => stepPreview(1, true), previewLineDurationMs);
 }
 
 function setPreviewMode(enabled) {
   isPreviewMode = enabled;
   dock.updatePreviewButtons(enabled, previewPlaying);
-  clearInterval(previewTimer);
+  clearTimeout(previewTimer);
   stage.clearImmediately();
   activeLineIdx = -1;
 
   if (enabled) {
-    previewLineStartedAt = performance.now();
     const item = previewLyrics[previewIdx];
+    previewLineStartedAt = performance.now();
+    previewLineDurationMs = item.durationMs || PREVIEW_LINE_DURATION_MS;
+    const line = makePreviewLine(item);
     stage.currentSceneKey = stage.resolveSceneKey(previewIdx, item.text);
-    stage.renderSceneLine(stage.currentSceneKey, item, previewIdx, item.tag);
+    stage.renderSceneLine(stage.currentSceneKey, line, previewIdx, item.tag, { lineDurMs: previewLineDurationMs });
     startPreviewLoop();
   }
   updateBodyClasses();
@@ -203,7 +216,7 @@ function mainLoop(nowPerf) {
       stage.showIntroCard(pb);
     }
   } else if (isPreviewMode && previewPlaying) {
-    lineProgress = Math.max(0, Math.min(1, (nowPerf - previewLineStartedAt) / PREVIEW_LINE_DURATION_MS));
+    lineProgress = Math.max(0, Math.min(1, (nowPerf - previewLineStartedAt) / Math.max(1, previewLineDurationMs)));
   }
 
   if (lyricsVisible && (isPreviewMode || pb.isPlaying)) {
@@ -236,7 +249,7 @@ async function bootstrap() {
       previewPlaying = !previewPlaying;
       dock.updatePreviewButtons(isPreviewMode, previewPlaying);
       if (previewPlaying) startPreviewLoop();
-      else clearInterval(previewTimer);
+      else clearTimeout(previewTimer);
     },
     onPreviewNext: () => {
       if (!isPreviewMode) return;
@@ -247,19 +260,24 @@ async function bootstrap() {
       stepPreview(-1);
     },
     onSceneModeChanged: () => {
+      stage.clearImmediately();
       if (isPreviewMode) {
         const item = previewLyrics[previewIdx];
+        const line = makePreviewLine(item);
+        const dur = line.endMs;
         stage.currentSceneKey = stage.resolveSceneKey(previewIdx, item.text);
-        stage.renderSceneLine(stage.currentSceneKey, item, previewIdx, item.tag);
+        stage.renderSceneLine(stage.currentSceneKey, line, previewIdx, item.tag, { lineDurMs: dur });
       } else if (activeLineIdx >= 0 && lyricData.lines[activeLineIdx]) {
         const pb = clock.snapshot;
         const line = lyricData.lines[activeLineIdx];
+        const dur = line.endMs > line.startMs ? line.endMs - line.startMs : 4000;
         stage.currentSceneKey = stage.resolveSceneKey(activeLineIdx, line.text);
         stage.renderSceneLine(
           stage.currentSceneKey,
           line,
           activeLineIdx,
-          pb.artist ? `${pb.title} · ${pb.artist}` : (pb.title || "KAZEUTA")
+          pb.artist ? `${pb.title} · ${pb.artist}` : (pb.title || "KAZEUTA"),
+          { lineDurMs: dur }
         );
       }
     },

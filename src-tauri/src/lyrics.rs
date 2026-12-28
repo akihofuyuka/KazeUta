@@ -76,7 +76,7 @@ fn cache_dir() -> Option<PathBuf> {
 }
 
 fn cache_file_path(track_key: &str) -> Option<PathBuf> {
-    Some(cache_dir()?.join(format!("{}.json", fnv1a_64_hex(track_key))))
+    Some(cache_dir()?.join(format!("v2_{}.json", fnv1a_64_hex(track_key))))
 }
 
 fn load_from_disk(track_key: &str) -> Option<LyricPayload> {
@@ -203,7 +203,7 @@ async fn fetch_from_netease(
         ));
     };
 
-    let url = format!("https://music.163.com/api/song/lyric?id={song_id}&lv=-1&kv=-1&tv=-1&yv=1");
+    let url = format!("https://music.163.com/api/song/lyric?id={song_id}&lv=-1&kv=-1&tv=-1&yv=1&ytv=1");
     let resp = client
         .get(&url)
         .header("Referer", REFERER)
@@ -233,6 +233,10 @@ async fn fetch_from_netease(
         .pointer("/lrc/lyric")
         .and_then(Value::as_str)
         .unwrap_or("");
+    let ytlrc_raw = json
+        .pointer("/ytlrc/lyric")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let tlyric_raw = json
         .pointer("/tlyric/lyric")
         .and_then(Value::as_str)
@@ -249,9 +253,15 @@ async fn fetch_from_netease(
         }
     }
 
-    if !lines.is_empty() && !tlyric_raw.trim().is_empty() {
-        let trans = parse_lrc(tlyric_raw);
-        attach_translations(&mut lines, &trans);
+    if !lines.is_empty() {
+        if format == "yrc" && !ytlrc_raw.trim().is_empty() {
+            let trans = parse_lrc(ytlrc_raw);
+            attach_translations(&mut lines, &trans, 250);
+        } else if !tlyric_raw.trim().is_empty() {
+            let trans = parse_lrc(tlyric_raw);
+            let tolerance_ms = if format == "yrc" { 650 } else { 250 };
+            attach_translations(&mut lines, &trans, tolerance_ms);
+        }
     }
 
     Ok(LyricPayload {
@@ -547,16 +557,31 @@ pub fn parse_lrc(raw: &str) -> Vec<LyricLine> {
     lines
 }
 
-pub fn attach_translations(lines: &mut [LyricLine], translations: &[LyricLine]) {
-    for line in lines.iter_mut() {
+pub fn attach_translations(
+    lines: &mut [LyricLine],
+    translations: &[LyricLine],
+    max_tolerance_ms: i64,
+) {
+    let starts: Vec<i64> = lines.iter().map(|l| l.start_ms).collect();
+    for (i, line) in lines.iter_mut().enumerate() {
+        let cur_start = starts[i];
+        let prev_start = i.checked_sub(1).map(|p| starts[p]);
+        let next_start = starts.get(i + 1).copied();
+
         let mut best: Option<(i64, &str)> = None;
         for tr in translations {
-            let diff = (tr.start_ms - line.start_ms).abs();
-            if diff <= 200 {
-                match best {
-                    Some((best_diff, _)) if diff >= best_diff => {}
-                    _ => best = Some((diff, tr.text.as_str())),
-                }
+            let diff = (tr.start_ms - cur_start).abs();
+            if diff > max_tolerance_ms {
+                continue;
+            }
+            if prev_start.is_some_and(|p| (tr.start_ms - p).abs() < diff)
+                || next_start.is_some_and(|n| (tr.start_ms - n).abs() < diff)
+            {
+                continue;
+            }
+            match best {
+                Some((best_diff, _)) if diff >= best_diff => {}
+                _ => best = Some((diff, tr.text.as_str())),
             }
         }
         if let Some((_, txt)) = best {
@@ -616,7 +641,23 @@ mod tests {
     fn test_attach_translations_within_tolerance() {
         let mut main_lines = parse_yrc("[10000,3000](10000,1500,0)Hello (11500,1500,0)world");
         let trans = parse_lrc("[00:10.12]你好世界\n[00:20.00]无关翻译");
-        attach_translations(&mut main_lines, &trans);
+        attach_translations(&mut main_lines, &trans, 250);
         assert_eq!(main_lines[0].translation.as_deref(), Some("你好世界"));
+    }
+
+    #[test]
+    fn test_attach_translations_relaxed_fallback_respects_neighbors() {
+        let mut main_lines = parse_yrc(
+            "[10000,1000](10000,1000,0)LineA\n[11000,1000](11000,1000,0)LineB",
+        );
+        let trans = parse_lrc("[00:10.55]翻译A\n[00:10.90]翻译B");
+        attach_translations(&mut main_lines, &trans, 650);
+        assert_eq!(main_lines[0].translation.as_deref(), None);
+        assert_eq!(main_lines[1].translation.as_deref(), Some("翻译B"));
+
+        let mut single_line = parse_yrc("[10000,2000](10000,2000,0)Solo");
+        let solo_trans = parse_lrc("[00:10.55]单句偏移翻译");
+        attach_translations(&mut single_line, &solo_trans, 650);
+        assert_eq!(single_line[0].translation.as_deref(), Some("单句偏移翻译"));
     }
 }

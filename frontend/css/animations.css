@@ -78,6 +78,12 @@ body[data-anim="bloom"],
   100% { opacity: 1; transform: scale(1); filter: blur(0); }
 }
 
+/* 快句极速利落浮现（无模糊、秒清晰） */
+@keyframes anim-fast-in {
+  0%   { opacity: 0; transform: translateY(7px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
 /* 退场动画 */
 @keyframes anim-exit-up {
   0%   { opacity: 1; transform: translateY(0); filter: blur(0); }

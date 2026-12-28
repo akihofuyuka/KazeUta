@@ -37,6 +37,11 @@ export class DebugDock {
       offsetPlusBtn: $("offsetPlusBtn"),
       layoutSelect: $("layoutSelect"),
       animSelect: $("animSelect"),
+      fastDropdown: $("fastDropdown"),
+      fastMenuBtn: $("fastMenuBtn"),
+      fastPopover: $("fastPopover"),
+      fastStaggerCheck: $("fastStaggerCheck"),
+      fastSnapCheck: $("fastSnapCheck"),
       ambienceSelect: $("ambienceSelect"),
       paletteSelect: $("paletteSelect"),
       customPaletteOption: $("customPaletteOption"),
@@ -53,6 +58,7 @@ export class DebugDock {
       wallpaperInput: $("wallpaperInput"),
       wallpaperImg: $("wallpaperImg"),
       contrastSelect: $("contrastSelect"),
+      transToggleBtn: $("transToggleBtn"),
       fontDownBtn: $("fontDownBtn"),
       fontUpBtn: $("fontUpBtn"),
       refetchBtn: $("refetchBtn"),
@@ -192,6 +198,25 @@ export class DebugDock {
       this.theme.applyAnimation(this.el.animSelect.value);
       h.onSceneModeChanged();
     });
+    const setFastPopoverOpen = (open) => {
+      this.el.fastPopover.hidden = !open;
+      this.el.fastMenuBtn.setAttribute("aria-expanded", String(open));
+    };
+    this.el.fastMenuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setFastPopoverOpen(this.el.fastPopover.hidden);
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!this.el.fastPopover.hidden && !this.el.fastDropdown.contains(e.target)) {
+        setFastPopoverOpen(false);
+      }
+    });
+    this.el.fastStaggerCheck.addEventListener("change", () => {
+      this.theme.applyFastStagger(this.el.fastStaggerCheck.checked);
+    });
+    this.el.fastSnapCheck.addEventListener("change", () => {
+      this.theme.applyFastSnap(this.el.fastSnapCheck.checked);
+    });
     this.el.ambienceSelect.addEventListener("change", () => {
       this.theme.applyAmbience(this.el.ambienceSelect.value);
     });
@@ -211,6 +236,7 @@ export class DebugDock {
     });
     this.el.seasonSelect.addEventListener("change", () => this.theme.setSeason(this.el.seasonSelect.value));
     this.el.contrastSelect.addEventListener("change", () => this.theme.setContrast(this.el.contrastSelect.value));
+    this.el.transToggleBtn.addEventListener("click", () => this.theme.toggleShowTranslation());
     this.el.fontDownBtn.addEventListener("click", () => this.theme.adjustScale(-0.1));
     this.el.fontUpBtn.addEventListener("click", () => this.theme.adjustScale(0.1));
 
@@ -298,6 +324,10 @@ export class DebugDock {
     });
 
     window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !this.el.fastPopover.hidden) {
+        setFastPopoverOpen(false);
+        return;
+      }
       if (["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName)) return;
       if (e.key === "h" || e.key === "H") toggleUI();
       else if (e.code === "Space" && h.isPreviewMode()) { e.preventDefault(); h.onTogglePreviewPlay(); }

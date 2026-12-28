@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version override (YYYY.M.D, leave empty for today UTC+8)"
+        description: "Version override (YYYY.MDD.N, leave empty for today UTC+8 auto-increment)"
         required: false
         type: string
 
@@ -32,11 +32,22 @@ jobs:
             $tag = "v$ver"
           } else {
             $cst = [DateTime]::UtcNow.AddHours(8)
-            $ver = "{0}.{1}.{2}" -f $cst.Year, $cst.Month, $cst.Day
+            $mdd = $cst.Month * 100 + $cst.Day
+            $prefix = "{0}.{1}" -f $cst.Year, $mdd
+            git fetch --tags --quiet
+            $existing = git tag -l "v$prefix.*"
+            $maxSeq = 0
+            foreach ($t in $existing) {
+              if ($t -match "^v$([regex]::Escape($prefix))\.(\d+)$") {
+                $n = [int]$Matches[1]
+                if ($n -gt $maxSeq) { $maxSeq = $n }
+              }
+            }
+            $ver = "$prefix.$($maxSeq + 1)"
             $tag = "v$ver"
           }
           if ($ver -notmatch '^\d+\.\d+\.\d+$') {
-            throw "Invalid version format '$ver' (expected YYYY.M.D without leading zeros)"
+            throw "Invalid version format '$ver' (expected YYYY.MDD.N without leading zeros)"
           }
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append

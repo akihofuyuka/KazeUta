@@ -212,6 +212,20 @@
         <option value="bloom">动效: 聚焦绽放</option>
       </select>
 
+      <div class="dock-dropdown" id="fastDropdown">
+        <button class="dock-select dock-dropdown-btn" id="fastMenuBtn" type="button" aria-haspopup="true" aria-expanded="false" title="配置短快句处理策略">快句: 全开</button>
+        <div class="dock-popover" id="fastPopover" hidden>
+          <label class="dock-popover-item" title="短快句按字数自动延长停留，旧句淡化保留，新句落到不重叠空槽位（固定排版轻推余韵）">
+            <input type="checkbox" id="fastStaggerCheck" checked />
+            <span>错峰滞留</span>
+          </label>
+          <label class="dock-popover-item" title="极短快句跳过退场等待并采用无模糊极速入场">
+            <input type="checkbox" id="fastSnapCheck" checked />
+            <span>快速进出</span>
+          </label>
+        </div>
+      </div>
+
       <select class="dock-select" id="fontSelect" aria-label="切换歌词字体" title="切换歌词字体">
         <option value="source-han">字体: 思源宋体 Light</option>
         <option value="zhuque">字体: 朱雀仿宋</option>
@@ -253,6 +267,7 @@
       </select>
 
       <div class="dock-group">
+        <button class="dock-btn active" id="transToggleBtn" type="button" aria-pressed="true" title="显示或隐藏歌词翻译">译</button>
         <button class="dock-btn" id="fontDownBtn" type="button" title="缩小歌词字号">A-</button>
         <button class="dock-btn" id="fontUpBtn" type="button" title="放大歌词字号">A+</button>
       </div>

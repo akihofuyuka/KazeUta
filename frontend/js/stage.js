@@ -1,11 +1,64 @@
 const EXIT_MS = 180;
-const LINE_LEAD_MS = 120;
+const EXIT_ANIM_MS = 380;
+const MAX_LINE_LEAD_MS = 120;
+const MIN_DWELL_FLOOR_MS = 1200;
+const MIN_DWELL_CEIL_MS = 3000;
+const ULTRA_FAST_LINE_MS = 1350;
+const MAX_COEXIST_SLOTS = 3;
+
+const SCENE_CONFLICTS = {
+  "scene-a": ["scene-a", "scene-c", "scene-d"],
+  "scene-b": ["scene-b", "scene-c"],
+  "scene-c": ["scene-c", "scene-a", "scene-b"],
+  "scene-d": ["scene-d", "scene-a", "scene-center"],
+  "scene-center": ["scene-center", "scene-d"],
+};
+
+const SLOT_CLASSES = [
+  "active",
+  "is-entering",
+  "is-exiting",
+  "is-lingering",
+  "has-yrc",
+  "has-char-anim",
+  "is-fast",
+];
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+const CJK_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g;
 const LATIN_RE = /[A-Za-z]/;
+const LATIN_WORD_RE = /[A-Za-z0-9']+/g;
 
 const clampInt = (val, min, max) => Math.max(min, Math.min(max, Math.round(val)));
 
 const isPureLatin = (text = "") => LATIN_RE.test(text) && !CJK_RE.test(text);
+
+function computeMinDwellMs(text = "", translation = "") {
+  const cjkCount = (text.match(CJK_CHAR_RE) || []).length;
+  const latinWords = (text.match(LATIN_WORD_RE) || []).length;
+  const transLen = Array.from(translation.trim()).length;
+  const transBonus = transLen > 0 ? Math.min(350, transLen * 20) : 0;
+  return clampInt(
+    950 + cjkCount * 95 + latinWords * 140 + transBonus,
+    MIN_DWELL_FLOOR_MS,
+    MIN_DWELL_CEIL_MS
+  );
+}
+
+function applyTimingVars(el, lineDurMs, isFast, mainCount, transCount) {
+  if (isFast) {
+    el.style.setProperty("--char-dur", `${clampInt(lineDurMs * 0.18, 110, 190)}ms`);
+    el.style.setProperty("--char-step", `${lineDurMs < 850 ? 0 : clampInt((lineDurMs * 0.1) / Math.max(mainCount, 1), 0, 6)}ms`);
+    el.style.setProperty("--trans-delay", `${clampInt(lineDurMs * 0.03, 0, 30)}ms`);
+    el.style.setProperty("--trans-dur", `${clampInt(lineDurMs * 0.16, 100, 170)}ms`);
+    el.style.setProperty("--trans-step", "0ms");
+    return;
+  }
+  el.style.setProperty("--char-dur", `${clampInt(lineDurMs * 0.28, 240, 560)}ms`);
+  el.style.setProperty("--char-step", `${clampInt((lineDurMs * 0.24) / Math.max(mainCount, 1), 10, 32)}ms`);
+  el.style.setProperty("--trans-delay", `${clampInt(lineDurMs * 0.05, 40, 110)}ms`);
+  el.style.setProperty("--trans-dur", `${clampInt(lineDurMs * 0.24, 240, 480)}ms`);
+  el.style.setProperty("--trans-step", `${clampInt((lineDurMs * 0.2) / Math.max(transCount, 1), 8, 22)}ms`);
+}
 
 function populateChars(container, text, className = "char", varName = "--i", startIndex = 0) {
   container.innerHTML = "";
@@ -157,12 +210,17 @@ export class LyricStage {
     this.particles = particles;
     this.sceneMode = "auto";
     this.animMode = "auto";
+    this.fastStagger = true;
+    this.fastSnap = true;
+    this.showTranslation = true;
     this.currentSceneKey = "scene-a";
     this.activeWordEls = [];
     this.switchTimer = null;
     this.boundsRafId = null;
     this.isTransitioning = false;
     this.showingIntroCard = false;
+    this.liveSlots = new Map();
+    this.ghostTimers = new Map();
     this.onLineRendered = null;
     this.onBoundsUpdated = null;
 
@@ -182,6 +240,25 @@ export class LyricStage {
     );
   }
 
+  setFastOptions({ stagger, snap }) {
+    if (typeof stagger === "boolean") this.fastStagger = stagger;
+    if (typeof snap === "boolean") this.fastSnap = snap;
+    if (!this.fastStagger) {
+      for (const key of SCENE_ORDER) {
+        this.clearGhost(key);
+        if (key !== this.currentSceneKey) this.retireSlot(key, false);
+      }
+    }
+  }
+
+  setShowTranslation(enabled) {
+    this.showTranslation = Boolean(enabled);
+    document.body.classList.toggle("hide-translation", !this.showTranslation);
+    if (this.onBoundsUpdated) {
+      this.onBoundsUpdated(this.measureActiveBounds());
+    }
+  }
+
   resolveAnimKey() {
     if (this.animMode !== "auto") return this.animMode;
     return pickRandom(ANIM_ORDER);
@@ -193,6 +270,116 @@ export class LyricStage {
       ? AUTO_SCENE_ORDER.filter((key) => key !== "scene-b")
       : AUTO_SCENE_ORDER;
     return pickRandom(pool);
+  }
+
+  clearSlotTimers(sceneKey) {
+    const slot = this.liveSlots.get(sceneKey);
+    if (!slot) return;
+    clearTimeout(slot.lingerTimer);
+    clearTimeout(slot.exitTimer);
+    slot.lingerTimer = null;
+    slot.exitTimer = null;
+  }
+
+  clearGhost(sceneKey) {
+    const timers = this.ghostTimers.get(sceneKey);
+    if (timers) {
+      clearTimeout(timers.fadeTimer);
+      clearTimeout(timers.removeTimer);
+      this.ghostTimers.delete(sceneKey);
+    }
+    const el = this.slotRefs[sceneKey]?.el;
+    if (el) el.querySelectorAll(".linger-ghost").forEach((n) => n.remove());
+  }
+
+  retireSlot(sceneKey, immediate = false) {
+    const ref = this.slotRefs[sceneKey];
+    if (!ref) return;
+    this.clearSlotTimers(sceneKey);
+    if (immediate) {
+      this.clearGhost(sceneKey);
+      ref.el.classList.remove(...SLOT_CLASSES);
+      this.liveSlots.delete(sceneKey);
+      return;
+    }
+    const slot = this.liveSlots.get(sceneKey);
+    if (!slot || slot.exiting) return;
+    slot.exiting = true;
+    ref.el.classList.remove("is-entering");
+    ref.el.classList.add("is-exiting");
+    slot.exitTimer = setTimeout(() => {
+      ref.el.classList.remove(...SLOT_CLASSES);
+      this.liveSlots.delete(sceneKey);
+    }, EXIT_ANIM_MS);
+  }
+
+  demoteSlotToLinger(sceneKey, remainingMs) {
+    const ref = this.slotRefs[sceneKey];
+    const slot = this.liveSlots.get(sceneKey);
+    if (!ref || !slot || slot.exiting) return;
+    ref.el.querySelectorAll(".yrc-word").forEach((wordEl) => {
+      wordEl.classList.add("is-sung");
+      wordEl.classList.remove("is-singing");
+      wordEl.style.setProperty("--p", "100%");
+    });
+    ref.el.classList.add("is-lingering");
+    clearTimeout(slot.lingerTimer);
+    slot.lingerTimer = setTimeout(() => {
+      this.retireSlot(sceneKey, false);
+    }, Math.max(200, remainingMs));
+  }
+
+  spawnFixedGhost(sceneKey, text, remainingMs) {
+    this.clearGhost(sceneKey);
+    const clean = (text || "").trim();
+    const ref = this.slotRefs[sceneKey];
+    if (!clean || !ref) return;
+
+    const ghost = document.createElement("div");
+    ghost.className = "linger-ghost";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.textContent = clean;
+    ref.el.appendChild(ghost);
+    void ghost.offsetWidth;
+    ghost.classList.add("is-visible");
+
+    const holdMs = Math.min(Math.max(remainingMs, 450), 2200);
+    const fadeTimer = setTimeout(() => {
+      ghost.classList.add("is-fading");
+      const removeTimer = setTimeout(() => {
+        ghost.remove();
+        this.ghostTimers.delete(sceneKey);
+      }, 340);
+      this.ghostTimers.set(sceneKey, { fadeTimer: null, removeTimer });
+    }, holdMs);
+    this.ghostTimers.set(sceneKey, { fadeTimer, removeTimer: null });
+  }
+
+  pickNonConflictingScene(text, excludeKeys) {
+    const pool = isPureLatin(text)
+      ? AUTO_SCENE_ORDER.filter((key) => key !== "scene-b")
+      : AUTO_SCENE_ORDER;
+    const blocked = new Set();
+    for (const key of excludeKeys) {
+      for (const conflict of SCENE_CONFLICTS[key] || [key]) {
+        blocked.add(conflict);
+      }
+    }
+    const free = pool.filter((key) => !blocked.has(key));
+    return free.length > 0 ? pickRandom(free) : null;
+  }
+
+  oldestActiveKey(keys) {
+    let oldest = null;
+    let oldestAt = Infinity;
+    for (const key of keys) {
+      const slot = this.liveSlots.get(key);
+      if (slot && slot.shownAt < oldestAt) {
+        oldestAt = slot.shownAt;
+        oldest = key;
+      }
+    }
+    return oldest;
   }
 
   measureActiveBounds() {
@@ -229,7 +416,7 @@ export class LyricStage {
     const nodes = ref.textSelector
       ? Array.from(ref.el.querySelectorAll(ref.textSelector))
       : Array.from(ref.el.querySelectorAll(".lyric-line, .vertical-lyric, .wide-lyric, .center-lyric, .stagger-line"));
-    if (ref.trans && ref.trans.textContent?.trim()) nodes.push(ref.trans);
+    if (this.showTranslation && ref.trans && ref.trans.textContent?.trim()) nodes.push(ref.trans);
     if (ref.meta && ref.meta.textContent?.trim()) nodes.push(ref.meta);
 
     let left = Infinity;
@@ -278,32 +465,42 @@ export class LyricStage {
     this.isTransitioning = false;
     this.showingIntroCard = false;
     this.activeWordEls = [];
-    Object.values(this.slotRefs).forEach(({ el }) => {
-      el.classList.remove("active", "is-entering", "is-exiting", "has-yrc", "has-char-anim");
+    SCENE_ORDER.forEach((key) => {
+      this.clearSlotTimers(key);
+      this.clearGhost(key);
+      this.slotRefs[key].el.classList.remove(...SLOT_CLASSES);
     });
+    this.liveSlots.clear();
   }
 
-  renderSceneLine(sceneKey, item, index, metaTag) {
+  renderSceneLine(sceneKey, item, index, metaTag, opts = {}) {
     const hasYrc = Array.isArray(item.words) && item.words.length > 0;
     const registry = [];
     const transText = item.translation ? item.translation.trim() : "";
+    const lineDurMs = opts.lineDurMs ?? (item.endMs > item.startMs ? item.endMs - item.startMs : 4000);
+    const isFast = this.fastSnap && lineDurMs < ULTRA_FAST_LINE_MS;
+    const preserveOthers = Boolean(opts.preserveOthers);
+    const keepGhost = Boolean(opts.keepGhost);
 
-    Object.values(this.slotRefs).forEach(({ el }) => {
-      el.classList.remove("active", "is-entering", "is-exiting", "has-yrc", "has-char-anim");
-    });
+    if (!preserveOthers) {
+      for (const key of SCENE_ORDER) {
+        if (key !== sceneKey) this.retireSlot(key, true);
+      }
+    }
+
+    this.clearSlotTimers(sceneKey);
+    if (!keepGhost) this.clearGhost(sceneKey);
 
     const ref = this.slotRefs[sceneKey];
-    const lineDurMs = item.endMs > item.startMs ? item.endMs - item.startMs : 4000;
+    ref.el.classList.remove(...SLOT_CLASSES);
+
     const mainCount = hasYrc ? Math.min(item.words.length, 15) : Array.from(item.text).length;
     const transCount = Array.from(transText).length;
 
-    ref.el.style.setProperty("--char-dur", `${clampInt(lineDurMs * 0.28, 300, 560)}ms`);
-    ref.el.style.setProperty("--char-step", `${clampInt((lineDurMs * 0.24) / Math.max(mainCount, 1), 10, 32)}ms`);
-    ref.el.style.setProperty("--trans-delay", `${clampInt(lineDurMs * 0.05, 40, 110)}ms`);
-    ref.el.style.setProperty("--trans-dur", `${clampInt(lineDurMs * 0.24, 280, 480)}ms`);
-    ref.el.style.setProperty("--trans-step", `${clampInt((lineDurMs * 0.2) / Math.max(transCount, 1), 8, 22)}ms`);
-    ref.el.dataset.anim = this.resolveAnimKey(index);
+    applyTimingVars(ref.el, lineDurMs, isFast, mainCount, transCount);
+    ref.el.dataset.anim = this.resolveAnimKey();
     ref.el.classList.add(hasYrc ? "has-yrc" : "has-char-anim");
+    ref.el.classList.toggle("is-fast", isFast);
 
     ref.renderText(item, hasYrc, registry);
     if (transText) populateChars(ref.trans, transText, "trans-char", "--ti");
@@ -315,7 +512,19 @@ export class LyricStage {
     void ref.el.offsetWidth;
     ref.el.classList.add("is-entering");
 
-    if (this.particles) this.particles.spawnRipple(ref.anchor.x, ref.anchor.y);
+    const now = performance.now();
+    this.liveSlots.set(sceneKey, {
+      shownAt: now,
+      minUntil: now + computeMinDwellMs(item.text, this.showTranslation ? transText : ""),
+      text: item.text || "",
+      lingerTimer: null,
+      exitTimer: null,
+      exiting: false,
+    });
+
+    if (this.particles && !keepGhost) {
+      this.particles.spawnRipple(ref.anchor.x, ref.anchor.y);
+    }
     if (this.onLineRendered) {
       this.onLineRendered({
         bounds: this.measureActiveBounds(),
@@ -333,32 +542,99 @@ export class LyricStage {
     }
   }
 
+  transitionWithGhost(sceneKey, prevText, remainingMs, item, index, metaTag, lineDurMs) {
+    this.spawnFixedGhost(sceneKey, prevText, remainingMs);
+    this.currentSceneKey = sceneKey;
+    this.renderSceneLine(sceneKey, item, index, metaTag, {
+      preserveOthers: false,
+      keepGhost: true,
+      lineDurMs,
+    });
+  }
+
   transitionToLine(item, index, metaTag) {
+    const now = performance.now();
+    const lineDurMs = item.endMs > item.startMs ? item.endMs - item.startMs : 4000;
+    const prevKey = this.currentSceneKey;
+    const prevSlot = this.liveSlots.get(prevKey);
+    const remainingMs = prevSlot && !prevSlot.exiting && !this.showingIntroCard
+      ? prevSlot.minUntil - now
+      : 0;
+
+    if (this.fastStagger && remainingMs > 180) {
+      clearTimeout(this.switchTimer);
+      this.isTransitioning = false;
+      this.showingIntroCard = false;
+
+      if (this.sceneMode === "auto") {
+        let activeKeys = [...this.liveSlots.entries()]
+          .filter(([, s]) => !s.exiting)
+          .map(([k]) => k);
+
+        if (activeKeys.length >= MAX_COEXIST_SLOTS) {
+          const oldest = this.oldestActiveKey(activeKeys);
+          if (oldest) {
+            this.retireSlot(oldest, false);
+            activeKeys = activeKeys.filter((k) => k !== oldest);
+          }
+        }
+
+        let nextScene = this.pickNonConflictingScene(item.text, activeKeys);
+        while (!nextScene && activeKeys.length > 0) {
+          const oldest = this.oldestActiveKey(activeKeys);
+          if (!oldest) break;
+          this.retireSlot(oldest, false);
+          activeKeys = activeKeys.filter((k) => k !== oldest);
+          nextScene = this.pickNonConflictingScene(item.text, activeKeys);
+        }
+
+        if (nextScene && nextScene !== prevKey) {
+          if (this.liveSlots.has(prevKey) && !this.liveSlots.get(prevKey).exiting) {
+            this.demoteSlotToLinger(prevKey, remainingMs);
+          }
+          this.currentSceneKey = nextScene;
+          this.renderSceneLine(nextScene, item, index, metaTag, { preserveOthers: true, lineDurMs });
+          return;
+        }
+
+        const fallbackScene = this.resolveSceneKey(index, item.text);
+        this.transitionWithGhost(fallbackScene, prevSlot.text, remainingMs, item, index, metaTag, lineDurMs);
+        return;
+      }
+
+      this.transitionWithGhost(this.sceneMode, prevSlot.text, remainingMs, item, index, metaTag, lineDurMs);
+      return;
+    }
+
+    for (const [k, s] of this.liveSlots) {
+      if (k !== prevKey && !s.exiting) this.retireSlot(k, false);
+    }
+
     const nextScene = this.resolveSceneKey(index, item.text);
-    const currentEl = this.slotRefs[this.currentSceneKey].el;
+    const currentEl = this.slotRefs[prevKey].el;
     const hasActive = currentEl.classList.contains("active");
 
-    if (!hasActive || this.isTransitioning) {
+    if (!hasActive || this.isTransitioning || (this.fastSnap && lineDurMs < ULTRA_FAST_LINE_MS)) {
       clearTimeout(this.switchTimer);
       this.isTransitioning = false;
       this.showingIntroCard = false;
       this.currentSceneKey = nextScene;
-      this.renderSceneLine(this.currentSceneKey, item, index, metaTag);
+      this.renderSceneLine(nextScene, item, index, metaTag, { preserveOthers: false, lineDurMs });
       return;
     }
 
+    this.clearSlotTimers(prevKey);
     this.isTransitioning = true;
     this.showingIntroCard = false;
     currentEl.classList.remove("is-entering");
     currentEl.classList.add("is-exiting");
     this.activeWordEls = [];
 
-    const lineDurMs = item.endMs > item.startMs ? item.endMs - item.startMs : 4000;
-    const exitDelay = lineDurMs < 1600 ? 70 : lineDurMs < 2600 ? 120 : EXIT_MS;
+    const exitDelay = lineDurMs < 2600 ? 110 : EXIT_MS;
     this.switchTimer = setTimeout(() => {
       this.isTransitioning = false;
       this.currentSceneKey = nextScene;
-      this.renderSceneLine(this.currentSceneKey, item, index, metaTag);
+      this.renderSceneLine(nextScene, item, index, metaTag, { preserveOthers: false, lineDurMs });
     }, exitDelay);
   }
 
@@ -382,7 +658,10 @@ export class LyricStage {
     let ans = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (lines[mid].startMs <= currentMs + LINE_LEAD_MS) {
+      const lead = mid === 0 || (!this.fastSnap && !this.fastStagger)
+        ? MAX_LINE_LEAD_MS
+        : Math.min(MAX_LINE_LEAD_MS, Math.round(Math.max(0, lines[mid].startMs - lines[mid - 1].startMs) * 0.12));
+      if (lines[mid].startMs <= currentMs + lead) {
         ans = mid;
         lo = mid + 1;
       } else {

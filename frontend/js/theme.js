@@ -53,6 +53,9 @@ export class ThemeController {
     fontSelect,
     layoutSelect,
     animSelect,
+    fastMenuBtn,
+    fastStaggerCheck,
+    fastSnapCheck,
     ambienceSelect,
     paletteSelect,
     customPaletteOption,
@@ -60,6 +63,7 @@ export class ThemeController {
     seasonSelect,
     seasonAutoOption,
     contrastSelect,
+    transToggleBtn,
   }) {
     this.stage = stage;
     this.particles = particles;
@@ -77,6 +81,9 @@ export class ThemeController {
       fontSelect,
       layoutSelect,
       animSelect,
+      fastMenuBtn,
+      fastStaggerCheck,
+      fastSnapCheck,
       ambienceSelect,
       paletteSelect,
       customPaletteOption,
@@ -84,6 +91,7 @@ export class ThemeController {
       seasonSelect,
       seasonAutoOption,
       contrastSelect,
+      transToggleBtn,
     };
     this.wallpaperUrl = null;
     this.hasStoredWallpaper = false;
@@ -94,6 +102,7 @@ export class ThemeController {
     this.fontPreset = "source-han";
     this.animPreset = "auto";
     this.ambienceMode = "auto";
+    this.showTranslation = true;
     this.paletteKey = "frost";
     this.customPaletteHex = normalizeHex(Prefs.get("kazeuta_palette_custom", "#FFFFFF"), "#FFFFFF");
     this.contrastMode = CONTRAST_ORDER.includes(Prefs.get("kazeuta_contrast", "clear"))
@@ -107,6 +116,9 @@ export class ThemeController {
     this.applyReadability();
     this.applyLayout(Prefs.get("kazeuta_layout", "auto"));
     this.applyAnimation(Prefs.get("kazeuta_anim", "auto"));
+    this.applyFastStagger(Prefs.get("kazeuta_fast_stagger", "1") !== "0");
+    this.applyFastSnap(Prefs.get("kazeuta_fast_snap", "1") !== "0");
+    this.applyShowTranslation(Prefs.get("kazeuta_show_trans", "1") !== "0");
     this.initSeason();
     this.applyPalette(Prefs.get("kazeuta_palette", "frost"), this.customPaletteHex);
     this.applyAmbience(Prefs.get("kazeuta_ambience", "auto"));
@@ -146,6 +158,44 @@ export class ThemeController {
     document.body.dataset.anim = this.animPreset === "auto" ? "hop" : this.animPreset;
     this.el.animSelect.value = this.animPreset;
     Prefs.set("kazeuta_anim", this.animPreset);
+  }
+
+  syncFastMenuLabel() {
+    if (!this.el.fastMenuBtn) return;
+    const s = this.stage.fastStagger;
+    const f = this.stage.fastSnap;
+    this.el.fastMenuBtn.textContent = s && f ? "快句: 全开" : s ? "快句: 错峰" : f ? "快句: 速切" : "快句: 关";
+  }
+
+  applyFastStagger(enabled) {
+    const on = Boolean(enabled);
+    if (this.el.fastStaggerCheck) this.el.fastStaggerCheck.checked = on;
+    Prefs.set("kazeuta_fast_stagger", on ? "1" : "0");
+    this.stage.setFastOptions({ stagger: on });
+    this.syncFastMenuLabel();
+  }
+
+  applyFastSnap(enabled) {
+    const on = Boolean(enabled);
+    if (this.el.fastSnapCheck) this.el.fastSnapCheck.checked = on;
+    Prefs.set("kazeuta_fast_snap", on ? "1" : "0");
+    this.stage.setFastOptions({ snap: on });
+    this.syncFastMenuLabel();
+  }
+
+  applyShowTranslation(enabled) {
+    const on = Boolean(enabled);
+    this.showTranslation = on;
+    if (this.el.transToggleBtn) {
+      this.el.transToggleBtn.classList.toggle("active", on);
+      this.el.transToggleBtn.setAttribute("aria-pressed", String(on));
+    }
+    Prefs.set("kazeuta_show_trans", on ? "1" : "0");
+    this.stage.setShowTranslation(on);
+  }
+
+  toggleShowTranslation() {
+    this.applyShowTranslation(!this.showTranslation);
   }
 
   initSeason() {

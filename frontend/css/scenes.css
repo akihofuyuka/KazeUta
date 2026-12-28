@@ -33,6 +33,100 @@
   visibility: visible;
 }
 
+/* 多槽位错峰滞留：退居次焦点的前句保持可读但不抢主句 */
+.scene.active.is-lingering {
+  opacity: 0.56;
+  transition: opacity 0.36s ease, filter 0.36s ease;
+}
+
+.scene.active.is-lingering::before {
+  opacity: 0.45;
+  transition: opacity 0.36s ease;
+}
+
+.scene.active.is-lingering > svg {
+  opacity: 0.32;
+  transition: opacity 0.36s ease;
+}
+
+.scene.active.is-lingering.is-exiting {
+  opacity: 0;
+  transition: opacity 0.34s ease;
+}
+
+/* 固定排版快句余韵：旧句轻推上方（竖排推左侧）短暂停留后淡出 */
+.linger-ghost {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  font-family: var(--font-serif);
+  font-weight: var(--font-weight-lyric);
+  color: var(--text-main);
+  filter: var(--lyric-shadow);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scene:not(.scene-b) > .linger-ghost {
+  bottom: calc(100% - 16px);
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: calc(clamp(20px, 2.1vw, 30px) * var(--lyric-scale));
+  letter-spacing: 0.14em;
+  transform: translateY(10px);
+}
+
+.scene-a > .linger-ghost { padding-left: 66px; }
+.scene-d > .linger-ghost { padding-left: 42px; }
+
+.scene:not(.scene-b) > .linger-ghost.is-visible {
+  opacity: 0.52;
+  transform: translateY(-4px);
+}
+
+.scene:not(.scene-b) > .linger-ghost.is-fading {
+  opacity: 0;
+  transform: translateY(-16px);
+  transition: opacity 0.34s ease, transform 0.34s ease;
+}
+
+.scene-b > .linger-ghost {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  top: 26px;
+  right: calc(100% + 4px);
+  max-height: 66vh;
+  font-size: calc(clamp(19px, 1.9vw, 28px) * var(--lyric-scale));
+  letter-spacing: 0.2em;
+  transform: translateX(10px);
+}
+
+.scene-b > .linger-ghost.is-visible {
+  opacity: 0.52;
+  transform: translateX(0);
+}
+
+.scene-b > .linger-ghost.is-fading {
+  opacity: 0;
+  transform: translateX(-14px);
+  transition: opacity 0.34s ease, transform 0.34s ease;
+}
+
+/* 极短快句：去模糊极速显字，避免刚淡入就退场 */
+.scene.is-fast {
+  --enter-anim: anim-fast-in;
+  --trans-anim: anim-fast-in;
+  --enter-from-transform: translateY(7px);
+  --enter-from-blur: 0px;
+}
+
+.scene.is-fast .trans-char {
+  filter: none;
+}
+
 /* 自定义氛围或纯净无饰模式下隐藏经典 SVG 装饰 */
 body.ambience-custom .scene > svg,
 body.ambience-off .scene > svg {
@@ -165,6 +259,9 @@ body.ambience-off .scene > svg {
 
 .lyric-trans:empty,
 .vertical-trans:empty { display: none; }
+
+body.hide-translation .lyric-trans,
+body.hide-translation .vertical-trans { display: none; }
 
 .trans-char {
   opacity: 0;
